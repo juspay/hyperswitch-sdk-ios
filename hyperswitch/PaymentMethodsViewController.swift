@@ -9,15 +9,28 @@ import Hyperswitch
 import HyperswitchPaymentMethods
 import UIKit
 
+/// Payment Methods SDK demo: three card fields placed by this screen, among its own views,
+/// acting as one form. It saves the card on a payment method session, or, made with `pays`,
+/// pays a payment with it.
 final class PaymentMethodsViewController: UIViewController {
 
     private let backendUrl = URL(string: "http://localhost:5252")!
 
+    private let pays: Bool
     private var cardForm: CardForm?
 
     private let stack = UIStackView()
     private let statusLabel = UILabel()
     private var tokenizeButton = UIButton(configuration: .filled())
+
+    init(pays: Bool = false) {
+        self.pays = pays
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -36,13 +49,13 @@ final class PaymentMethodsViewController: UIViewController {
         statusLabel.numberOfLines = 0
         statusLabel.font = .preferredFont(forTextStyle: .footnote)
         statusLabel.textColor = .secondaryLabel
-        statusLabel.text = "Creating a payment method session…"
+        statusLabel.text = pays ? "Creating a payment…" : "Creating a payment method session…"
 
-        tokenizeButton.configuration?.title = "Tokenize"
+        tokenizeButton.configuration?.title = pays ? "Pay" : "Tokenize"
         tokenizeButton.isEnabled = false
-        tokenizeButton.addTarget(self, action: #selector(tokenize), for: .touchUpInside)
+        tokenizeButton.addTarget(self, action: pays ? #selector(pay) : #selector(tokenize), for: .touchUpInside)
 
-        Task { await start() }
+        Task { pays ? await createPayment() : await start() }
     }
 
     private func start() async {
@@ -62,6 +75,33 @@ final class PaymentMethodsViewController: UIViewController {
             let hyperswitch = Hyperswitch(configuration: HyperswitchConfiguration(publishableKey: publishableKey))
             let session = hyperswitch.initPaymentMethodSession(
                 configuration: PaymentMethodSessionConfiguration(sdkAuthorization: sdkAuthorization)
+            )
+            show(session.createCardForm())
+        } catch {
+            stack.addArrangedSubview(statusLabel)
+            statusLabel.text = "Could not reach the demo server: \(error.localizedDescription)"
+        }
+    }
+
+    /// The same form and fields, made from a payment session: they pay instead of saving.
+    private func createPayment() async {
+        do {
+            let json = try await NetworkUtility.fetchData(from: "/create-payment-intent", baseUrl: backendUrl)
+            guard let publishableKey = json["publishableKey"] as? String,
+                let sdkAuthorization = json["sdkAuthorization"] as? String
+            else {
+                statusLabel.text = "The server did not return a payment: \(json)"
+                return
+            }
+
+            let hyperswitch = Hyperswitch(
+                configuration: HyperswitchConfiguration(
+                    publishableKey: publishableKey,
+                    profileId: json["profileId"] as? String
+                )
+            )
+            let session = await hyperswitch.initPaymentSession(
+                configuration: PaymentSessionConfiguration(sdkAuthorization: sdkAuthorization)
             )
             show(session.createCardForm())
         } catch {
@@ -109,6 +149,24 @@ final class PaymentMethodsViewController: UIViewController {
                 statusLabel.text = "Token: \(card.paymentMethodToken ?? card.tokens.description)"
             case .failure(let error):
                 statusLabel.text = "Failed (\(error.code)): \(error.message)"
+                tokenizeButton.isEnabled = true
+            }
+        }
+    }
+
+    @objc private func pay() {
+        guard let form = cardForm else { return }
+        tokenizeButton.isEnabled = false
+        statusLabel.text = "Paying…"
+        Task {
+            switch await form.confirmPayment() {
+            case .completed(let data):
+                statusLabel.text = "Payment: \(data)"
+            case .canceled(let data):
+                statusLabel.text = "Payment cancelled: \(data)"
+                tokenizeButton.isEnabled = true
+            case .failed(let error):
+                statusLabel.text = "Failed (\((error as NSError).domain)): \(error.localizedDescription)"
                 tokenizeButton.isEnabled = true
             }
         }

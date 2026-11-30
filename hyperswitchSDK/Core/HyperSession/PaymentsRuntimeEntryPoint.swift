@@ -20,6 +20,10 @@ internal final class PaymentsRuntimeEntryPoint: NSObject, PaymentsRuntimeEntry {
         session.runtime = PaymentSessionReactRuntime()
         await session.activateRuntime()
     }
+
+    static func startCardWidget(for form: PayingCardForm, session: PaymentSession, locale: String?) -> CardFormRuntime {
+        CardWidget(form: form, session: session, locale: locale)
+    }
 }
 
 extension PaymentSession {

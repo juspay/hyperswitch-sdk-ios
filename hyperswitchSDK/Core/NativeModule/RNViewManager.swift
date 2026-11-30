@@ -16,6 +16,7 @@ import UIKit
 internal protocol ReactHostManager: AnyObject {
     var hyperModule: HyperModuleImpl { get }
     var headlessModule: HyperHeadlessImpl { get }
+    var vaultRelayModule: HyperVaultRelayImpl { get }
     var responseHandler: RNResponseHandler? { get set }
     var rootView: UIView? { get }
 }
@@ -40,6 +41,11 @@ internal class RNFactoryDelegate: RCTDefaultReactNativeFactoryDelegate {
         if let shimType = moduleClass as? (NSObject & HyperHeadlessShim).Type {
             let shim = shimType.init()
             manager.headlessModule.attach(to: shim)
+            return shim
+        }
+        if let shimType = moduleClass as? (NSObject & HyperVaultRelayShim).Type {
+            let shim = shimType.init()
+            manager.vaultRelayModule.attach(to: shim)
             return shim
         }
         return nil
@@ -77,6 +83,7 @@ internal final class RNViewManager: NSObject, ReactHostManager, SurfaceHost {
 
     internal let hyperModule = HyperModuleImpl()
     internal let headlessModule = HyperHeadlessImpl()
+    internal let vaultRelayModule = HyperVaultRelayImpl()
     internal var responseHandler: RNResponseHandler?
     internal private(set) var rootView: UIView?
 

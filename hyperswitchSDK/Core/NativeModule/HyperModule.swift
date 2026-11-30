@@ -131,8 +131,15 @@ internal class HyperModuleImpl: NSObject {
     @objc(notifyWidgetPaymentResult:status:code:message:)
     internal func notifyWidgetPaymentResult(_ rootTag: NSNumber, _ status: String, _ code: String?, _ message: String?) {
         let result = PaymentResult.from(status: status, code: code, message: message)
-        withWidget(rootTag) { w in
-            w.handleNonTerminalResult(result)
+        resolveOwner(rootTag) { owner in
+            switch owner {
+            case let widget as PaymentWidget:
+                widget.handleNonTerminalResult(result)
+            case let cardWidget as CardWidget:
+                cardWidget.onResult(result)
+            default:
+                break
+            }
         }
     }
 
@@ -170,6 +177,8 @@ internal class HyperModuleImpl: NSObject {
                 cvc.dispatchPaymentEvent(type: eventType, payload: map)
             } else if let sheet = target as? PaymentSheet, sheet.paymentEventListener != nil {
                 sheet.dispatchPaymentEvent(type: eventType, payload: map)
+            } else if let cardWidget = target as? CardWidget {
+                cardWidget.onEvent(type: eventType, payload: map)
             }
         }
     }

@@ -13,6 +13,9 @@ import UIKit
 /// One card form. It hands out its fields as views to place anywhere; they are one form
 /// because this object made them, with nothing to link or register. The card lives as long
 /// as this object does: releasing it clears the card. Use from the main thread.
+///
+/// A form from a payment method session saves the card with `tokenize()`; a form from
+/// `PaymentSession.createCardForm()` pays with it, with `confirmPayment()`.
 public final class CardForm {
 
     public struct Configuration {
@@ -23,7 +26,14 @@ public final class CardForm {
         }
     }
 
-    /// The fields can take input and `tokenize()` can run.
+    internal enum Purpose {
+        /// Saves a card: the form opens on the payment method session.
+        case save(HyperswitchConfiguration, PaymentMethodSessionConfiguration)
+        /// Pays: the payment's CardWidget opens the form with the payment's vault.
+        case pay(PaymentSession)
+    }
+
+    /// The fields can take input; `tokenize()` or `confirmPayment()` can run.
     public var onReady: (() -> Void)?
     public var onChange: ((CardFormState) -> Void)?
     /// The form cannot work: the session was refused, or its vault cannot be shown here.
@@ -37,7 +47,7 @@ public final class CardForm {
         return false
     }
 
-    internal let formId = UUID().uuidString
+    package let formId = UUID().uuidString
 
     private enum Phase {
         case opening
@@ -48,43 +58,65 @@ public final class CardForm {
     private var phase = Phase.opening
     /// Commands reach the bundle only once it listens, which the form's first word proves.
     private var whenSettled: [() -> Void] = []
-    private var pendingTokenize: (id: String, resume: (TokenizeResult) -> Void)?
+    private var pendingTokenize: PendingTokenize?
 
+    private struct PendingTokenize {
+        let commandId: String
+        let onResult: ([String: Any]) -> Void
+    }
+
+    private let purpose: Purpose
     private let host: PaymentMethodsHost
     private var surface: HeadlessSurface?
 
+    /// The payments side of a form that pays; nil for a form that saves.
+    private var widget: CardFormRuntime?
+
     internal init(
-        hyperswitchConfiguration: HyperswitchConfiguration,
-        sessionConfiguration: PaymentMethodSessionConfiguration,
+        purpose: Purpose,
         configuration: Configuration,
         host: PaymentMethodsHost = .shared
     ) {
+        self.purpose = purpose
         self.host = host
 
-        var props: [String: Any] = [
-            "type": PaymentMethodsProtocol.formType,
-            "protocolVersion": PaymentMethodsProtocol.version,
-            "formId": formId,
-            "hyper": hyperswitchConfiguration.paymentMethodsProps,
-            "sdkAuthorization": sessionConfiguration.sdkAuthorization,
-        ]
-        props["locale"] = configuration.locale
+        switch purpose {
+        case .save(let hyperswitchConfiguration, let sessionConfiguration):
+            var props: [String: Any] = [
+                "type": PaymentMethodsProtocol.formType,
+                "protocolVersion": PaymentMethodsProtocol.version,
+                "formId": formId,
+                "hyper": hyperswitchConfiguration.paymentMethodsProps,
+                "sdkAuthorization": sessionConfiguration.sdkAuthorization,
+            ]
+            props["locale"] = configuration.locale
+            self.surface = startForm(props)
 
-        /// A root that never joins a window. Stopping it is what ends the form in the bundle.
-        self.surface = HeadlessSurface(
-            host: host,
-            moduleName: PaymentMethodsProtocol.formComponent,
-            initialProperties: ["props": props],
-            owner: self
-        )
+        /// The form opens once the widget knows the payment's vault (`openForm`).
+        case .pay(let session):
+            host.warmUp()
+            if let payments = PaymentsRuntime.entry {
+                self.widget = payments.startCardWidget(for: self, session: session, locale: configuration.locale)
+            } else {
+                let message = "Paying with a card form needs the Hyperswitch payments SDK in the app."
+                settle(.failed(message))
+                /// Said once the app has had the chance to listen.
+                DispatchQueue.main.async { [weak self] in self?.onError?(CardFormError(message: message)) }
+            }
+        }
     }
 
     deinit {
         let surface = self.surface
+        let widget = self.widget
         if Thread.isMainThread {
+            widget?.stop()
             surface?.stop()
         } else {
-            DispatchQueue.main.async { surface?.stop() }
+            DispatchQueue.main.async {
+                widget?.stop()
+                surface?.stop()
+            }
         }
     }
 
@@ -118,19 +150,53 @@ public final class CardForm {
 
     public func tokenize(completion: @escaping (TokenizeResult) -> Void) {
         onMain {
-            self.whenFormSettles {
-                if case .failed(let message) = self.phase {
-                    completion(.failure(.local("form_unavailable", message)))
-                    return
-                }
-                guard self.pendingTokenize == nil else {
-                    completion(.failure(.local("tokenize_in_progress", "This form is already tokenizing.")))
-                    return
-                }
-                let commandId = UUID().uuidString
-                self.pendingTokenize = (commandId, completion)
-                self.send(["commandId": commandId, "name": "tokenize"])
+            if case .pay = self.purpose {
+                completion(
+                    .failure(
+                        .local(
+                            "unsupported_on_surface",
+                            "tokenize() is not available on the payments surface — use confirmPayment()"
+                        )
+                    )
+                )
+                return
             }
+            self.command(
+                onRefused: { code, message in completion(.failure(.local(code, message))) },
+                onResult: { payload in completion(TokenizeResult(commandResult: payload)) }
+            )
+        }
+    }
+
+    // MARK: Confirm
+
+    /// Pays with the card: the vault tokenizes it, the payment is confirmed with the token and
+    /// 3DS runs if the payment needs it. Never throws: a payment that does not complete is a
+    /// `.failed` whose error's domain is its code.
+    public func confirmPayment() async -> PaymentResult {
+        await withCheckedContinuation { continuation in
+            confirmPayment { continuation.resume(returning: $0) }
+        }
+    }
+
+    public func confirmPayment(completion: @escaping (PaymentResult) -> Void) {
+        onMain {
+            guard case .pay = self.purpose else {
+                completion(
+                    Self.failed(
+                        "unsupported_on_surface",
+                        "confirmPayment() is not available on the vault surface — use tokenize()"
+                    )
+                )
+                return
+            }
+            guard let widget = self.widget else {
+                var message = "The card form was closed."
+                if case .failed(let reason) = self.phase { message = reason }
+                completion(Self.failed("form_unavailable", message))
+                return
+            }
+            widget.confirm(completion: completion)
         }
     }
 
@@ -146,6 +212,36 @@ public final class CardForm {
                     "elementType": elementType.rawValue,
                 ])
             }
+        }
+    }
+
+    private func startForm(_ props: [String: Any]) -> HeadlessSurface {
+        /// A root that never joins a window. Stopping it is what ends the form in the bundle.
+        HeadlessSurface(
+            host: host,
+            moduleName: PaymentMethodsProtocol.formComponent,
+            initialProperties: ["props": props],
+            owner: self
+        )
+    }
+
+    /// Runs the form's `tokenize` command once the form has settled; one at a time.
+    private func command(
+        onRefused: @escaping (_ code: String, _ message: String) -> Void,
+        onResult: @escaping ([String: Any]) -> Void
+    ) {
+        whenFormSettles {
+            if case .failed(let message) = self.phase {
+                onRefused("form_unavailable", message)
+                return
+            }
+            guard self.pendingTokenize == nil else {
+                onRefused("tokenize_in_progress", "This form is already tokenizing.")
+                return
+            }
+            let commandId = UUID().uuidString
+            self.pendingTokenize = PendingTokenize(commandId: commandId, onResult: onResult)
+            self.send(["commandId": commandId, "name": "tokenize"])
         }
     }
 
@@ -180,6 +276,46 @@ public final class CardForm {
             DispatchQueue.main.async(execute: work)
         }
     }
+
+    private static func failed(_ code: String, _ message: String) -> PaymentResult {
+        .failed(error: NSError.hyperswitch(code, message))
+    }
+
+    private static func json(_ object: [String: Any]) -> String {
+        guard JSONSerialization.isValidJSONObject(object),
+            let data = try? JSONSerialization.data(withJSONObject: object),
+            let json = String(data: data, encoding: .utf8)
+        else { return "{\"ok\":false}" }
+        return json
+    }
+}
+
+extension CardForm: PayingCardForm {
+
+    /// The widget has the payment's vault: open the form with it, or replace the form.
+    package func openForm(descriptor: [String: Any]) {
+        onMain {
+            self.surface?.stop()
+            self.phase = .opening
+            self.surface = self.startForm(descriptor)
+        }
+    }
+
+    /// The widget's tokenize: [reply] gets the bundle's PM_COMMAND_RESULT payload as JSON, unread.
+    package func tokenizeForWidget(reply: @escaping (String) -> Void) {
+        onMain {
+            self.command(
+                onRefused: { _, message in reply(Self.json(["ok": false, "message": message])) },
+                onResult: { payload in reply(Self.json(payload)) }
+            )
+        }
+    }
+
+    /// The widget cannot pay with this form; the form says why.
+    package func onWidgetError(message: String) {
+        settle(.failed(message))
+        onError?(CardFormError(message: message))
+    }
 }
 
 extension CardForm: PaymentMethodsEventTarget {
@@ -203,10 +339,10 @@ extension CardForm: PaymentMethodsEventTarget {
 
         case PaymentMethodsProtocol.FormEvent.commandResult:
             guard let pending = pendingTokenize,
-                pending.id == payload["commandId"] as? String
+                pending.commandId == payload["commandId"] as? String
             else { return }
             pendingTokenize = nil
-            pending.resume(TokenizeResult(commandResult: payload))
+            pending.onResult(payload)
 
         default:
             break
