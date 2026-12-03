@@ -21,6 +21,7 @@ struct ContentView: View {
                 Text("Widget").tag(5)
                 Text("PM").tag(6)
                 Text("PMM").tag(7)
+                Text("PM Pay").tag(8)
             }.pickerStyle(SegmentedPickerStyle())
 
             switch selectedSegment {
@@ -40,6 +41,8 @@ struct ContentView: View {
                 PaymentMethodsView()
             case 7:
                 PMMView()
+            case 8:
+                PaymentMethodsView(pays: true)
             default:
                 UIKitView()
             }
@@ -49,8 +52,10 @@ struct ContentView: View {
 struct PaymentMethodsView: UIViewControllerRepresentable {
     typealias UIViewControllerType = PaymentMethodsViewController
 
+    var pays = false
+
     func makeUIViewController(context: Context) -> PaymentMethodsViewController {
-        return PaymentMethodsViewController()
+        return PaymentMethodsViewController(pays: pays)
     }
 
     func updateUIViewController(_ uiViewController: PaymentMethodsViewController, context: Context) {

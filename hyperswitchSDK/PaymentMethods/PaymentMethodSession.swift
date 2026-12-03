@@ -30,8 +30,7 @@ public final class PaymentMethodSession {
 
     public func createCardForm(configuration: CardForm.Configuration = CardForm.Configuration()) -> CardForm {
         CardForm(
-            hyperswitchConfiguration: hyperswitchConfiguration,
-            sessionConfiguration: self.configuration,
+            purpose: .save(hyperswitchConfiguration, self.configuration),
             configuration: configuration
         )
     }

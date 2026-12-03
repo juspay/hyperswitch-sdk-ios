@@ -150,6 +150,9 @@ internal final class PaymentSessionReactRuntime {
     var updateIntentSequence = 0
     /// Set by `close()`: no surface is started again for this session.
     var closed = false
+    /// The widgets of the card forms that pay for this session, held weakly: each form owns
+    /// its widget. `close()` stops them with the session's other surfaces.
+    let cardWidgets = NSHashTable<CardWidget>.weakObjects()
 
     deinit {
         // A dropped session stops its surfaces and fails what still waits on them; UIKit
@@ -244,6 +247,10 @@ extension PaymentSession: UpdateIntentReplyTarget {
                 headless.surface.stop()
             }
             reactRuntime.headless = nil
+            /// A card form of a closed session must not pay with it: its widget stops, and a
+            /// confirm it had already sent is answered as an unknown outcome.
+            reactRuntime.cardWidgets.allObjects.forEach { $0.closeForSession() }
+            reactRuntime.cardWidgets.removeAllObjects()
             reactRuntime.prefetch?.surface.stop()
             reactRuntime.prefetch = nil
         }
