@@ -21,6 +21,20 @@
 #import "HyperReactPrelude.h"
 #import "Hyperswitch-Swift.h"
 
+// The widgetConfirm attempt a card form's result answers (client-core sends `attempt` on
+// PaymentExitResult), or nil when it names none. Codegen exposes `attempt()` only once the spec
+// declares it; built against a spec without it, every result names none and is accepted as before.
+template <typename Result>
+static NSNumber *HyperAttemptOf(const Result &result)
+{
+  if constexpr (requires { result.attempt(); }) {
+    const auto attempt = result.attempt();
+    return attempt ? @(static_cast<NSInteger>(*attempt)) : nil;
+  } else {
+    return nil;
+  }
+}
+
 @interface HyperModule : NativeHyperModuleSpecBase <NativeHyperModuleSpec, HyperModuleShim>
 @end
 
@@ -140,7 +154,11 @@ RCT_EXPORT_MODULE()
 
 - (void)notifyWidgetPaymentResult:(NSInteger)rootTag result:(JS::NativeHyperModule::PaymentExitResult &)result
 {
-  [_impl notifyWidgetPaymentResult:@(rootTag) status:result.status() code:result.code() message:result.message()];
+  [_impl notifyWidgetPaymentResult:@(rootTag)
+                             status:result.status()
+                               code:result.code()
+                            message:result.message()
+                            attempt:HyperAttemptOf(result)];
 }
 
 - (void)emitPaymentEvent:(NSInteger)rootTag eventType:(NSString *)eventType payload:(NSDictionary *)payload

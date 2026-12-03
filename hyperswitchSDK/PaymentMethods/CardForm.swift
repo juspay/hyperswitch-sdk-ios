@@ -20,9 +20,18 @@ public final class CardForm {
 
     public struct Configuration {
         public var locale: String?
+        /// A form that pays only: the API key of the Netcetera SDK, which runs 3DS in the app
+        /// when the payment needs it (as `PaymentSheet.Configuration.netceteraSDKApiKey`).
+        public var netceteraSDKApiKey: String?
 
+        /// The released initializer, unchanged, so apps built against it keep working.
         public init(locale: String? = nil) {
             self.locale = locale
+        }
+
+        public init(locale: String? = nil, netceteraSDKApiKey: String?) {
+            self.locale = locale
+            self.netceteraSDKApiKey = netceteraSDKApiKey
         }
     }
 
@@ -62,6 +71,8 @@ public final class CardForm {
 
     private struct PendingTokenize {
         let commandId: String
+        /// For a tokenize whose form went away before it answered (`openForm`).
+        let onRefused: (_ code: String, _ message: String) -> Void
         let onResult: ([String: Any]) -> Void
     }
 
@@ -96,7 +107,12 @@ public final class CardForm {
         case .pay(let session):
             host.warmUp()
             if let payments = PaymentsRuntime.entry {
-                self.widget = payments.startCardWidget(for: self, session: session, locale: configuration.locale)
+                self.widget = payments.startCardWidget(
+                    for: self,
+                    session: session,
+                    locale: configuration.locale,
+                    netceteraSDKApiKey: configuration.netceteraSDKApiKey
+                )
             } else {
                 let message = "Paying with a card form needs the Hyperswitch payments SDK in the app."
                 settle(.failed(message))
@@ -240,7 +256,7 @@ public final class CardForm {
                 return
             }
             let commandId = UUID().uuidString
-            self.pendingTokenize = PendingTokenize(commandId: commandId, onResult: onResult)
+            self.pendingTokenize = PendingTokenize(commandId: commandId, onRefused: onRefused, onResult: onResult)
             self.send(["commandId": commandId, "name": "tokenize"])
         }
     }
@@ -295,6 +311,12 @@ extension CardForm: PayingCardForm {
     /// The widget has the payment's vault: open the form with it, or replace the form.
     package func openForm(descriptor: [String: Any]) {
         onMain {
+            /// A tokenize the old form was running can no longer answer: it fails now, or the
+            /// widget's confirm would wait on it for ever and refuse every confirm after it.
+            if let pending = self.pendingTokenize {
+                self.pendingTokenize = nil
+                pending.onRefused("form_unavailable", "The card form was reopened before it finished tokenizing.")
+            }
             self.surface?.stop()
             self.phase = .opening
             self.surface = self.startForm(descriptor)
@@ -308,6 +330,26 @@ extension CardForm: PayingCardForm {
                 onRefused: { _, message in reply(Self.json(["ok": false, "message": message])) },
                 onResult: { payload in reply(Self.json(payload)) }
             )
+        }
+    }
+
+    /// The session this form pays for was closed (PaymentSession.close()). The hosted form ends
+    /// with it: its fields blank, so the card the payer typed is gone, a tokenize it was running
+    /// is refused, and the form is no longer ready. Its confirms are refused by the widget.
+    package func sessionClosed() {
+        onMain {
+            let message = "The payment session was closed"
+            if let pending = self.pendingTokenize {
+                self.pendingTokenize = nil
+                pending.onRefused("SESSION_CLOSED", message)
+            }
+            self.surface?.stop()
+            self.surface = nil
+            if case .opening = self.phase {
+                self.settle(.failed(message))
+            } else {
+                self.phase = .failed(message)
+            }
         }
     }
 

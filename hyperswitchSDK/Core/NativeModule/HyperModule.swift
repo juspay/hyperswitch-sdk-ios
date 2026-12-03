@@ -128,15 +128,23 @@ internal class HyperModuleImpl: NSObject {
     internal func updateWidgetHeight(_ height: NSNumber) {
     }
 
-    @objc(notifyWidgetPaymentResult:status:code:message:)
-    internal func notifyWidgetPaymentResult(_ rootTag: NSNumber, _ status: String, _ code: String?, _ message: String?) {
+    /// [attempt] is the `widgetConfirm` attempt a card form's result answers, nil when the bundle
+    /// names none; the card widget drops a result of an earlier attempt.
+    @objc(notifyWidgetPaymentResult:status:code:message:attempt:)
+    internal func notifyWidgetPaymentResult(
+        _ rootTag: NSNumber,
+        _ status: String,
+        _ code: String?,
+        _ message: String?,
+        _ attempt: NSNumber?
+    ) {
         let result = PaymentResult.from(status: status, code: code, message: message)
         resolveOwner(rootTag) { owner in
             switch owner {
             case let widget as PaymentWidget:
                 widget.handleNonTerminalResult(result)
             case let cardWidget as CardWidget:
-                cardWidget.onResult(result)
+                cardWidget.onResult(result, answering: attempt?.intValue)
             default:
                 break
             }

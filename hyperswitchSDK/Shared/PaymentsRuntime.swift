@@ -13,7 +13,13 @@ package protocol PaymentsRuntimeEntry: AnyObject {
     /// Starts [session] on the payments React host; returns once its surfaces run.
     static func activate(_ session: PaymentSession) async
     /// Starts the payments side of [form], a card form that pays for [session]'s payment.
-    static func startCardWidget(for form: PayingCardForm, session: PaymentSession, locale: String?) -> CardFormRuntime
+    /// [netceteraSDKApiKey] lets a payment that needs native 3DS run it (Netcetera).
+    static func startCardWidget(
+        for form: PayingCardForm,
+        session: PaymentSession,
+        locale: String?,
+        netceteraSDKApiKey: String?
+    ) -> CardFormRuntime
 }
 
 /// The payments SDK's side of a session it runs (`PaymentSession.runtime`).
@@ -38,6 +44,9 @@ package protocol PayingCardForm: AnyObject {
     func tokenizeForWidget(reply: @escaping (String) -> Void)
     /// The payments side cannot pay with this form; the form says why.
     func onWidgetError(message: String)
+    /// The payment session the form pays for was closed: the hosted form ends with it, so its
+    /// fields blank and it is no longer ready.
+    func sessionClosed()
 }
 
 /// The payments SDK's side of a card form that pays (`CardForm`'s widget). Main thread.
