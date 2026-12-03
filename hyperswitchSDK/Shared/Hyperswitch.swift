@@ -13,7 +13,11 @@ public final class Hyperswitch {
 
     public init(configuration: HyperswitchConfiguration) {  // MARK: async on superposition impl
         self.hyperswitchConfiguration = configuration
-        LogManager.initialize(publishableKey: configuration.publishableKey)
+        LogManager.initialize(
+            publishableKey: configuration.publishableKey,
+            environment: configuration.environment,
+            customEndpoints: configuration.customEndpoints
+        )
         // Task {} Superposition
         PaymentsRuntime.entry?.warmUp(configuration: configuration)
     }

@@ -32,17 +32,7 @@ internal final class PaymentMethodManagementHostDelegate: RCTDefaultReactNativeF
     }
 
     override func bundleURL() -> URL? {
-        switch Helper.getInfoPlist("HyperswitchSource") {
-        case "LocalHosted":
-            return RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: PaymentMethodManagementHost.entryFile)
-        case "LocalBundle":
-            return Bundle.main.url(forResource: PaymentMethodManagementHost.bundleName, withExtension: "bundle")
-        default:
-            return Bundle(for: PaymentMethodManagementHost.self).url(
-                forResource: PaymentMethodManagementHost.bundleName,
-                withExtension: "bundle"
-            )
-        }
+        return HostEnvironment.bundleURL(for: .paymentMethodManagement, anchor: PaymentMethodManagementHost.self, otaProvider: nil)
     }
 }
 
@@ -50,9 +40,6 @@ internal final class PaymentMethodManagementHostDelegate: RCTDefaultReactNativeF
 /// bundle, its own native module, and none of the payments modules. Every PMM sheet or
 /// widget is one React root on it, told apart by root tag.
 internal final class PaymentMethodManagementHost: NSObject {
-
-    internal static let entryFile = "index.payment-method-management"
-    internal static let bundleName = "hyperswitch-payment-method-management"
 
     /// Created on first use and kept for the life of the process.
     internal static let shared = PaymentMethodManagementHost()

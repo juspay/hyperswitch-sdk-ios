@@ -50,18 +50,19 @@ public class PaymentSession {
     package func parseUpdateIntentResult(_ data: String) -> UpdateIntentResult {
         guard
             let bytes = data.data(using: .utf8),
-            let json = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: String]
+            let json = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
         else {
             return .failure(
                 NSError.hyperswitch("UNKNOWN_ERROR", "Invalid update intent result")
             )
         }
-        switch json["status"] {
+        let status = json["status"] as? String
+        switch status {
         case "cancelled":
             return .cancelled
         case "failed", "error":
-            let code = json["code"].flatMap { $0.isEmpty ? nil : $0 } ?? "UNKNOWN_ERROR"
-            let message = json["message"].flatMap { $0.isEmpty ? nil : $0 } ?? (json["status"] ?? "failed")
+            let code = (json["code"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "UNKNOWN_ERROR"
+            let message = (json["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (status ?? "failed")
             return .failure(NSError.hyperswitch(code, message))
         default:
             return .success

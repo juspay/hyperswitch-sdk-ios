@@ -32,7 +32,7 @@ extension PaymentSession {
             paymentSheet.subscribedEvents = subscription.subscribedEventStrings()
             paymentSheet.paymentEventListener = builtListener
         }
-        paymentSheet.present(from: viewController, completion: completion)
+        paymentSheet.present(from: viewController, completion: { completion($0.result) })
     }
 
     // MARK: for external frameworks
@@ -41,6 +41,21 @@ extension PaymentSession {
         params: [String: Any],
         subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil,
         completion: @escaping (PaymentResult) -> Void
+    ) {
+        presentPaymentSheetWithParams(
+            viewController: viewController,
+            params: params,
+            subscribe: subscribe,
+            rawCompletion: { completion($0.result) }
+        )
+    }
+
+    /// Pass-through both ways: raw configuration in, and the bundle's raw result out.
+    internal func presentPaymentSheetWithParams(
+        viewController: UIViewController,
+        params: [String: Any],
+        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil,
+        rawCompletion: @escaping (PaymentExitPayload) -> Void
     ) {
         let paymentSheet = PaymentSheet(
             paymentSessionConfiguration: paymentSessionConfiguration,
@@ -55,7 +70,7 @@ extension PaymentSession {
             paymentSheet.subscribedEvents = subscription.subscribedEventStrings()
             paymentSheet.paymentEventListener = builtListener
         }
-        paymentSheet.presentWithParams(from: viewController, props: params, completion: completion)
+        paymentSheet.presentWithParams(from: viewController, props: params, completion: rawCompletion)
     }
 
     /// Starts a saved-payment-methods surface owned by a fresh HeadlessAttempt, which delivers
@@ -125,11 +140,23 @@ internal protocol SessionSurface: AnyObject {
 
 extension HeadlessSurface: SessionSurface {}
 
+/// One updateIntent in flight. JS replies name its `sequence`, so a reply to an earlier attempt
+/// never decides this one; identity-checked on finish as well.
 internal final class UpdateIntentAttempt {
+    let sequence: Int
+    let authorizationProvider: (@escaping (String) -> Void) -> Void
     let completion: (UpdateIntentResult) -> Void
+    /// JS let the update start: the merchant has been asked for the new authorization.
+    var started = false
     var configuration: PaymentSessionConfiguration?
 
-    init(completion: @escaping (UpdateIntentResult) -> Void) {
+    init(
+        sequence: Int,
+        authorizationProvider: @escaping (@escaping (String) -> Void) -> Void,
+        completion: @escaping (UpdateIntentResult) -> Void
+    ) {
+        self.sequence = sequence
+        self.authorizationProvider = authorizationProvider
         self.completion = completion
     }
 }
@@ -141,6 +168,8 @@ internal final class PaymentSessionReactRuntime {
     /// The running prefetch surface and the props it currently renders.
     var prefetch: (surface: SessionSurface, props: [String: Any])?
     var headless: (surface: SessionSurface, attempt: HeadlessAttempt)?
+    /// The Apple Pay launch in flight, if any.
+    var walletLaunch: WalletLaunch?
     /// Creates a surface on the shared host; replaced by tests with a fake.
     var makeSurface: (_ moduleName: String, _ initialProperties: [String: Any], _ owner: AnyObject) -> SessionSurface = {
         HeadlessSurface(host: RNViewManager.shared, moduleName: $0, initialProperties: $1, owner: $2)
@@ -156,12 +185,14 @@ internal final class PaymentSessionReactRuntime {
         // work goes to the main thread.
         let prefetch = self.prefetch?.surface
         let headless = self.headless
+        let walletLaunch = self.walletLaunch
         let pending = self.updateIntentAttempt
         DispatchQueue.main.async {
             pending?.completion(.failure(NSError.hyperswitch("SESSION_CLOSED", "The payment session was released")))
             prefetch?.stop()
             headless?.attempt.cancel()
             headless?.surface.stop()
+            walletLaunch?.stop(failing: NSError.hyperswitch("SESSION_CLOSED", "The payment session was released"))
         }
     }
 }
@@ -244,12 +275,17 @@ extension PaymentSession: UpdateIntentReplyTarget {
                 headless.surface.stop()
             }
             reactRuntime.headless = nil
+            reactRuntime.walletLaunch?.stop(failing: Self.error("SESSION_CLOSED", "The payment session was closed"))
+            reactRuntime.walletLaunch = nil
             reactRuntime.prefetch?.surface.stop()
             reactRuntime.prefetch = nil
         }
     }
 
-    /// `updateIntent` for a session this SDK runs (see PaymentsRuntimeEntryPoint.swift).
+    /// `updateIntent` for a session this SDK runs (see PaymentsRuntimeEntryPoint.swift). `init`
+    /// asks the session's JS whether the update may start, which it may not while a payment of
+    /// one of the session's surfaces is under way; only then is the merchant asked for the new
+    /// authorization.
     internal func updateIntentOnReactHost(
         authorizationProvider: @escaping (@escaping (String) -> Void) -> Void,
         completion: @escaping (UpdateIntentResult) -> Void
@@ -264,14 +300,21 @@ extension PaymentSession: UpdateIntentReplyTarget {
                 completion(.failure(Self.error("SESSION_CLOSED", "The payment session was closed")))
                 return
             }
-            let attempt = UpdateIntentAttempt(completion: completion)
-            self.reactRuntime.updateIntentAttempt = attempt
             self.reactRuntime.updateIntentSequence += 1
+            self.reactRuntime.updateIntentAttempt = UpdateIntentAttempt(
+                sequence: self.reactRuntime.updateIntentSequence,
+                authorizationProvider: authorizationProvider,
+                completion: completion
+            )
             self.pushUpdateIntent(phase: "init", configuration: nil)
+        }
+    }
 
-            authorizationProvider { [weak self] sdkAuthorization in
-                self?.onMain { self?.refetch(with: sdkAuthorization, attempt: attempt) }
-            }
+    /// JS let `attempt` start: ask the merchant for the new authorization.
+    private func start(_ attempt: UpdateIntentAttempt) {
+        attempt.started = true
+        attempt.authorizationProvider { [weak self] sdkAuthorization in
+            self?.onMain { self?.refetch(with: sdkAuthorization, attempt: attempt) }
         }
     }
 
@@ -299,14 +342,31 @@ extension PaymentSession: UpdateIntentReplyTarget {
     }
 
     private func handleUpdateIntentReply(type: String, result: String) {
-        guard type == "UPDATE_INTENT_COMPLETE_RETURNED",
-            let attempt = reactRuntime.updateIntentAttempt
+        guard let attempt = reactRuntime.updateIntentAttempt,
+            let bytes = result.data(using: .utf8),
+            let json = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
         else { return }
-        let parsed = parseUpdateIntentResult(result)
-        if case .success = parsed, let configuration = attempt.configuration {
-            paymentSessionConfiguration = configuration
+        // A reply names its attempt. The crash fallback's names none, and ends the one in flight.
+        if let named = json["attempt"] as? NSNumber, named.intValue != attempt.sequence { return }
+        switch type {
+        case "UPDATE_INTENT_INIT_RETURNED":
+            guard !attempt.started else { return }
+            let verdict = parseUpdateIntentResult(result)
+            if case .success = verdict {
+                start(attempt)
+            } else {
+                // Refused (a payment is under way): JS raised no overlay, so there is none to lower.
+                finish(attempt, verdict)
+            }
+        case "UPDATE_INTENT_COMPLETE_RETURNED":
+            let parsed = parseUpdateIntentResult(result)
+            if case .success = parsed, let configuration = attempt.configuration {
+                paymentSessionConfiguration = configuration
+            }
+            finish(attempt, parsed)
+        default:
+            return
         }
-        finish(attempt, parsed)
     }
 
     private func finish(_ attempt: UpdateIntentAttempt, _ result: UpdateIntentResult) {

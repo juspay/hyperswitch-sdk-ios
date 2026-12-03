@@ -32,14 +32,7 @@ internal final class PaymentMethodsHostDelegate: RCTDefaultReactNativeFactoryDel
     }
 
     override func bundleURL() -> URL? {
-        switch Helper.getInfoPlist("HyperswitchSource") {
-        case "LocalHosted":
-            return RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: PaymentMethodsHost.entryFile)
-        case "LocalBundle":
-            return Bundle.main.url(forResource: PaymentMethodsHost.bundleName, withExtension: "bundle")
-        default:
-            return Bundle(for: PaymentMethodsHost.self).url(forResource: PaymentMethodsHost.bundleName, withExtension: "bundle")
-        }
+        return HostEnvironment.bundleURL(for: .paymentMethods, anchor: PaymentMethodsHost.self, otaProvider: nil)
     }
 }
 
@@ -47,9 +40,6 @@ internal final class PaymentMethodsHostDelegate: RCTDefaultReactNativeFactoryDel
 /// bundle, its own native module, and none of the payments modules. Every form and every
 /// field is one React root on it, told apart by root tag.
 internal final class PaymentMethodsHost: NSObject, SurfaceHost {
-
-    internal static let entryFile = "index.payment-methods"
-    internal static let bundleName = "hyperswitch-payment-methods"
 
     /// Created on first use and kept for the life of the process.
     internal static let shared = PaymentMethodsHost()

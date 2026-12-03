@@ -18,7 +18,23 @@ package enum SDKEnvironment {
         return getEnvironment(publishableKey) == .PROD ? "https://api.hyperswitch.io" : "https://sandbox.hyperswitch.io"
     }
 
-    static func loggingURL(for publishableKey: String) -> String {
-        return "\(baseURL(for: publishableKey))/logs/sdk"
+    static func loggingURL(
+        for publishableKey: String,
+        environment: HyperswitchEnvironment? = nil,
+        customEndpoints: CustomEndpointConfiguration? = nil
+    ) -> String {
+        if let custom = customEndpoints?.loggingURL, !custom.isEmpty {
+            return custom
+        }
+        return "\(baseURL(for: publishableKey, environment: environment))/logs/sdk"
+    }
+
+    private static func baseURL(for publishableKey: String, environment: HyperswitchEnvironment?) -> String {
+        switch environment {
+        case .production?: return "https://api.hyperswitch.io"
+        case .sandbox?: return "https://sandbox.hyperswitch.io"
+        case .integ?: return "https://integ.hyperswitch.io"
+        case nil: return baseURL(for: publishableKey)
+        }
     }
 }
