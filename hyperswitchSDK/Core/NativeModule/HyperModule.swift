@@ -89,27 +89,42 @@ internal class HyperModuleImpl: NSObject {
 
     @objc(launchGPay:callback:)
     internal func launchGPay(_ rnMessage: String, _ rnCallback: @escaping ([Any]?) -> Void) {
+        rnCallback([["error": "Google Pay is not available on iOS"]])
     }
 
-    @objc(exitPaymentsheet:status:code:message:reset:)
-    internal func exitPaymentsheet(_ reactTag: NSNumber, _ status: String, _ code: String?, _ message: String?, _ reset: Bool) {
-        let result = PaymentResult.from(status: status, code: code, message: message)
+    @objc(exitPaymentsheet:status:type:code:message:reset:)
+    internal func exitPaymentsheet(
+        _ reactTag: NSNumber,
+        _ status: String,
+        _ type: String?,
+        _ code: String?,
+        _ message: String?,
+        _ reset: Bool
+    ) {
+        let payload = PaymentExitPayload(status: status, type: type, code: code, message: message)
         withPaymentSheet(reactTag) { vc, sheet in
             let completion = sheet?.completion
             sheet?.completion = nil
             guard let vc = vc else {
-                completion?(result)
+                completion?(payload)
                 return
             }
-            vc.dismiss(animated: false) { completion?(result) }
+            vc.dismiss(animated: false) { completion?(payload) }
         }
     }
 
-    @objc(exitWidgetPaymentsheet:status:code:message:reset:)
-    internal func exitWidgetPaymentsheet(_ reactTag: NSNumber, _ status: String, _ code: String?, _ message: String?, _ reset: Bool) {
-        let result = PaymentResult.from(status: status, code: code, message: message)
+    @objc(exitWidgetPaymentsheet:status:type:code:message:reset:)
+    internal func exitWidgetPaymentsheet(
+        _ reactTag: NSNumber,
+        _ status: String,
+        _ type: String?,
+        _ code: String?,
+        _ message: String?,
+        _ reset: Bool
+    ) {
+        let payload = PaymentExitPayload(status: status, type: type, code: code, message: message)
         withWidget(reactTag) { w in
-            w.handleConfirmPaymentResponse(result)
+            w.handleConfirmPaymentResponse(payload)
         }
     }
 
@@ -128,30 +143,38 @@ internal class HyperModuleImpl: NSObject {
     internal func updateWidgetHeight(_ height: NSNumber) {
     }
 
-    @objc(notifyWidgetPaymentResult:status:code:message:)
-    internal func notifyWidgetPaymentResult(_ rootTag: NSNumber, _ status: String, _ code: String?, _ message: String?) {
-        let result = PaymentResult.from(status: status, code: code, message: message)
+    @objc(notifyWidgetPaymentResult:status:type:code:message:)
+    internal func notifyWidgetPaymentResult(_ rootTag: NSNumber, _ status: String, _ type: String?, _ code: String?, _ message: String?) {
+        let payload = PaymentExitPayload(status: status, type: type, code: code, message: message)
         withWidget(rootTag) { w in
-            w.handleNonTerminalResult(result)
+            w.handleNonTerminalResult(payload)
         }
     }
 
-    @objc(onUpdateIntentEvent:eventType:status:code:message:)
-    internal func onUpdateIntentEvent(_ rootTag: NSNumber, _ type: String, _ status: String, _ code: String?, _ message: String?) {
-        let result = Self.encodeExitResult(status: status, code: code, message: message)
+    @objc(onUpdateIntentEvent:eventType:status:code:message:attempt:)
+    internal func onUpdateIntentEvent(
+        _ rootTag: NSNumber,
+        _ eventType: String,
+        _ status: String,
+        _ code: String?,
+        _ message: String?,
+        _ attempt: NSNumber?
+    ) {
+        let result = Self.encodeExitResult(status: status, code: code, message: message, attempt: attempt)
         resolveOwner(rootTag) { owner in
             guard let target = owner as? UpdateIntentReplyTarget else {
-                print("HyperModule: onUpdateIntentEvent has no prefetch owner for rootTag \(rootTag) (\(type))")
+                print("HyperModule: onUpdateIntentEvent has no prefetch owner for rootTag \(rootTag) (\(eventType))")
                 return
             }
-            target.onUpdateIntentReply(type: type, result: result)
+            target.onUpdateIntentReply(type: eventType, result: result)
         }
     }
 
-    private static func encodeExitResult(status: String, code: String?, message: String?) -> String {
-        var dict: [String: String] = ["status": status]
+    private static func encodeExitResult(status: String, code: String?, message: String?, attempt: NSNumber?) -> String {
+        var dict: [String: Any] = ["status": status]
         dict["code"] = code
         dict["message"] = message
+        dict["attempt"] = attempt
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
             let json = String(data: data, encoding: .utf8)
         else {

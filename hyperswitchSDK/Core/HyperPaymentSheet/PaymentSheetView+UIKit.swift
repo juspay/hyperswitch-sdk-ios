@@ -16,7 +16,7 @@ internal extension PaymentSheet {
     private func presentWithRootView(
         from presentingViewController: UIViewController,
         rootView: UIView,
-        completion: @escaping (PaymentResult) -> Void
+        completion: @escaping (PaymentExitPayload) -> Void
     ) {
 
         self.completion = completion
@@ -32,7 +32,7 @@ internal extension PaymentSheet {
     }
 
     /// Method to present the payment sheet view with the default configuration.
-    func present(from presentingViewController: UIViewController, completion: @escaping (PaymentResult) -> Void) {
+    func present(from presentingViewController: UIViewController, completion: @escaping (PaymentExitPayload) -> Void) {
 
         // Present the payment sheet view with the root view obtained from the getRootView() method.
         self.presentWithRootView(from: presentingViewController, rootView: self.getRootView(), completion: completion)
@@ -42,7 +42,7 @@ internal extension PaymentSheet {
     func presentWithParams(
         from presentingViewController: UIViewController,
         props: [String: Any],
-        completion: @escaping ((PaymentResult) -> Void)
+        completion: @escaping (PaymentExitPayload) -> Void
     ) {
 
         // Present the payment sheet view with the root view obtained from the getRootViewWithParams() method.

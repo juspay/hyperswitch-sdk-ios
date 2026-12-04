@@ -56,15 +56,7 @@ internal class RNViewManagerDelegate: RNFactoryDelegate {
     }
 
     override func bundleURL() -> URL? {
-        switch Helper.getInfoPlist("HyperswitchSource") {
-        case "LocalHosted":
-            return RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
-        case "LocalBundle":
-            return Bundle.main.url(forResource: "hyperswitch", withExtension: "bundle")
-        default:
-            return otaProvider?.bundleURL()
-                ?? Bundle(for: RNViewManager.self).url(forResource: "hyperswitch", withExtension: "bundle")
-        }
+        return HostEnvironment.bundleURL(for: .payments, anchor: RNViewManager.self, otaProvider: otaProvider)
     }
 }
 
@@ -105,7 +97,7 @@ internal final class RNViewManager: NSObject, ReactHostManager, SurfaceHost {
     /// `initPaymentSession` does not wait for JS evaluation. Idempotent.
     internal func warmUp() {
         DispatchQueue.main.async {
-            self.factory.initializeHost()
+            HostEnvironment.warmUpPaymentsHost(self.factory)
         }
     }
 

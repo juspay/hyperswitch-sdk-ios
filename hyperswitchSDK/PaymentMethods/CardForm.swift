@@ -219,7 +219,13 @@ extension HyperswitchConfiguration {
     fileprivate var paymentMethodsProps: [String: Any] {
         var props: [String: Any] = ["publishableKey": publishableKey]
         props["profileId"] = profileId
-        props["environment"] = environment.map { $0 == .production ? "PROD" : "SANDBOX" }
+        props["environment"] = environment.map { environment -> String in
+            switch environment {
+            case .production: return "PROD"
+            case .sandbox: return "SANDBOX"
+            case .integ: return "INTEG"
+            }
+        }
         props["customEndpoints"] = customEndpoints.flatMap { try? $0.toDictionary() }
         return props
     }

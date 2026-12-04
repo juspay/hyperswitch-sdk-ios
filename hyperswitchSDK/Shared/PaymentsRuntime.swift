@@ -8,7 +8,8 @@
 import Foundation
 
 package protocol PaymentsRuntimeEntry: AnyObject {
-    /// Boots the payments React host ahead of the first payment session.
+    /// Prepares the payments React host when `Hyperswitch` is configured: starts over-the-air
+    /// updates and boots it ahead of the first payment session, as `HostEnvironment` allows.
     static func warmUp(configuration: HyperswitchConfiguration)
     /// Starts [session] on the payments React host; returns once its surfaces run.
     static func activate(_ session: PaymentSession) async

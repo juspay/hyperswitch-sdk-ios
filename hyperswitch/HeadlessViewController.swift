@@ -7,6 +7,7 @@
 
 import Combine
 import Hyperswitch
+import PassKit
 import SwiftUI
 import UIKit
 
@@ -26,6 +27,7 @@ class HeadlessViewController: UIViewController {
     private let confirmLast = UIButton()
     private let confirm = UIButton()
     private let reloadButton = UIButton()
+    private let applePayButton = PKPaymentButton(paymentButtonType: .plain, paymentButtonStyle: .black)
 
     private var headlessbuttonConfig = UIButton.Configuration.filled()
     private var getDefaultConfig = UIButton.Configuration.filled()
@@ -62,6 +64,7 @@ class HeadlessViewController: UIViewController {
                     self?.statusLabel.text = "Loading..."
                 case .success:
                     self?.statusLabel.text = "Connected to Server"
+                    self?.showApplePayButton()
                 case .failure(let message):
                     self?.statusLabel.text = message
                 case .info(let message):
@@ -84,6 +87,18 @@ class HeadlessViewController: UIViewController {
             self.reloadButton.backgroundColor = .systemBlue
             self.reloadButton.isUserInteractionEnabled = true
         }
+    }
+
+    private func showApplePayButton() {
+        applePayButton.isHidden = true
+        guard let paymentSession = hyperViewModel.paymentSession, paymentSession.canMakePayment() else { return }
+        paymentSession.isApplePaySupported { [weak self] isSupported in
+            self?.applePayButton.isHidden = !isSupported
+        }
+    }
+
+    @objc func launchApplePay(_ sender: Any) {
+        hyperViewModel.paymentSession?.launchApplePay(completion: resultHandler)
     }
 
     func initSavedPaymentMethodSessionCallback(handler: PaymentSessionHandler) {
@@ -216,6 +231,7 @@ extension HeadlessViewController {
         stackView.addArrangedSubview(confirmDefaultCVC)
         stackView.addArrangedSubview(confirmLastCVC)
         stackView.addArrangedSubview(confirm)
+        stackView.addArrangedSubview(applePayButton)
         stackView.addArrangedSubview(statusLabel)
         view.addSubview(scrollView)
         scrollView.addSubview(stackView)
@@ -318,6 +334,10 @@ extension HeadlessViewController {
         confirmConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
         confirm.configuration = confirmConfig
         confirm.layer.cornerRadius = 10
+
+        applePayButton.isHidden = true
+        applePayButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        applePayButton.addTarget(self, action: #selector(launchApplePay), for: .touchUpInside)
 
         statusLabel.textAlignment = .center
         statusLabel.numberOfLines = 0

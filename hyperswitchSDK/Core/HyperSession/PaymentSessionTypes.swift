@@ -28,6 +28,7 @@ public struct PaymentMethod: Codable {
     public let requiresCvv: Bool
     public let lastUsedAt: String
     public let defaultPaymentMethodSet: Bool
+    public let billing: String?
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -49,6 +50,7 @@ public struct PaymentMethod: Codable {
         requiresCvv = try container.decodeIfPresent(Bool.self, forKey: .requiresCvv) ?? false
         lastUsedAt = try container.decodeIfPresent(String.self, forKey: .lastUsedAt) ?? ""
         defaultPaymentMethodSet = try container.decodeIfPresent(Bool.self, forKey: .defaultPaymentMethodSet) ?? false
+        billing = (try? container.decodeIfPresent(String.self, forKey: .billing)) ?? nil
     }
 
     enum CodingKeys: String, CodingKey {
@@ -70,6 +72,7 @@ public struct PaymentMethod: Codable {
         case requiresCvv = "requires_cvv"
         case lastUsedAt = "last_used_at"
         case defaultPaymentMethodSet = "default_payment_method_set"
+        case billing
     }
 }
 
