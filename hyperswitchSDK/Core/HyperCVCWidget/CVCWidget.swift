@@ -14,11 +14,11 @@ public class CVCWidget: UIControl {
 
     private let configuration: PaymentSheet.Configuration?
     private var configurationDict: [String: Any]?
-    private var widgetReactTag: NSNumber?
+    private(set) var widgetReactTag: NSNumber?
     private var rootView: UIView?
     private var initialProperties: [String: Any] = [:]
     private var confirmSequence = 0
-    private var cvcCallback: ((PaymentResult) -> Void)?
+    private var cvcCallback: ((PaymentExitPayload) -> Void)?
     /// Stateless: one React root on the shared host, no session until confirm hands credentials over.
     private var reactManager: RNViewManager { RNViewManager.shared }
 
@@ -105,16 +105,16 @@ public class CVCWidget: UIControl {
         }
     }
 
-    internal func resolveConfirmResult(_ result: PaymentResult) {
+    internal func resolveConfirmResult(_ payload: PaymentExitPayload) {
         let handler = cvcCallback
         cvcCallback = nil
-        handler?(result)
+        handler?(payload)
     }
 
     internal func confirm(
         sdkAuthorization: String,
         paymentToken: String,
-        resultHandler: @escaping (PaymentResult) -> Void
+        resultHandler: @escaping (PaymentExitPayload) -> Void
     ) {
         guard cvcCallback == nil else {
             resultHandler(

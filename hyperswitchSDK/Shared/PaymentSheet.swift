@@ -27,7 +27,7 @@ public class PaymentSheet {
 
     /// The configuration object that holds the settings for the payment sheet.
     package let configuration: Configuration?
-    package var completion: ((PaymentResult) -> Void)?
+    package var completion: ((PaymentExitPayload) -> Void)?
     package let events = PaymentEventHub()
     package var shouldProceedWithPaymentCallback: ((PaymentRequestData, @escaping (Bool) -> Void) -> Void)?
 

@@ -6,13 +6,16 @@
 //
 
 import Foundation
+import HyperswitchReactNative
 import HyperswitchShared
 
 @objc(HyperswitchPaymentsRuntime)
 internal final class PaymentsRuntimeEntryPoint: NSObject, PaymentsRuntimeEntry {
 
     static func warmUp(configuration: HyperswitchConfiguration) {
-        RNViewManager.shared.startOTA(publishableKey: configuration.publishableKey)
+        if HostEnvironment.startsOTA {
+            RNViewManager.shared.startOTA(publishableKey: configuration.publishableKey)
+        }
         RNViewManager.shared.warmUp()
     }
 

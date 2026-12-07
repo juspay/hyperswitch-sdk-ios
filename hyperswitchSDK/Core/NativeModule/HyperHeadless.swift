@@ -57,15 +57,27 @@ internal class HyperHeadlessImpl: NSObject {
         }
     }
 
-    @objc(exitHeadless:status:code:message:)
-    internal func exitHeadless(_ rootTag: NSNumber, _ status: String, _ code: String?, _ message: String?) {
+    @objc(updateWalletSupport:isSupported:)
+    internal func updateWalletSupport(_ rootTag: NSNumber, _ isSupported: Bool) {
         DispatchQueue.main.async {
-            let result = PaymentResult.from(status: status, code: code, message: message)
+            (self.owner(forRootTag: rootTag) as? WalletSupportCheck)?.onSupport(isSupported)
+        }
+    }
+
+    @objc(exitHeadless:status:type:code:message:)
+    internal func exitHeadless(_ rootTag: NSNumber, _ status: String, _ type: String?, _ code: String?, _ message: String?) {
+        DispatchQueue.main.async {
+            let payload = PaymentExitPayload(status: status, type: type, code: code, message: message)
             switch self.owner(forRootTag: rootTag) {
             case let attempt as HeadlessAttempt:
-                attempt.onExit(result)
+                attempt.onExit(payload)
             case let widget as CVCWidget:
-                widget.resolveConfirmResult(result)
+                widget.resolveConfirmResult(payload)
+            case let launch as WalletLaunch:
+                launch.onExit(payload)
+            case let check as WalletSupportCheck:
+                // Its surface ended without reporting.
+                check.onSupport(false)
             default:
                 print("HyperHeadless: exitHeadless has no owner for rootTag \(rootTag)")
             }
@@ -79,7 +91,14 @@ internal class HyperHeadlessImpl: NSObject {
     }
 
     internal static func decodePaymentMethodData(_ readableMap: NSDictionary) -> Result<PaymentMethod, PMError> {
-        if let jsonData = try? JSONSerialization.data(withJSONObject: readableMap),
+        // The bundle sends the billing address as an object; PaymentMethod keeps it as JSON text.
+        let map = NSMutableDictionary(dictionary: readableMap)
+        if let billing = map["billing"], !(billing is String), JSONSerialization.isValidJSONObject(billing),
+            let data = try? JSONSerialization.data(withJSONObject: billing)
+        {
+            map["billing"] = String(data: data, encoding: .utf8)
+        }
+        if let jsonData = try? JSONSerialization.data(withJSONObject: map),
             let paymentMethod = try? JSONDecoder().decode(PaymentMethod.self, from: jsonData)
         {
             return .success(paymentMethod)
@@ -107,8 +126,8 @@ internal final class HeadlessAttempt {
     private var onHandler: ((any PaymentSessionHandler) -> Void)?
     private var jsCallback: (([Any]?) -> Void)?
     private var handlerDelivered = false
-    private var pendingResult: ((PaymentResult) -> Void)?
-    private var refusal: PaymentResult?
+    private var pendingResult: ((PaymentExitPayload) -> Void)?
+    private var refusal: PaymentExitPayload?
 
     internal init(
         sdkAuthorization: @escaping () -> String,
@@ -146,7 +165,7 @@ internal final class HeadlessAttempt {
         deliver?(handler)
     }
 
-    private func confirm(paymentToken: String, cvc: String?, resultHandler: @escaping (PaymentResult) -> Void) {
+    private func confirm(paymentToken: String, cvc: String?, resultHandler: @escaping (PaymentExitPayload) -> Void) {
         if let refusal = refusal {
             resultHandler(refusal)
             return
@@ -171,14 +190,16 @@ internal final class HeadlessAttempt {
         callback([map])
     }
 
-    internal func onExit(_ result: PaymentResult) {
+    internal func onExit(_ payload: PaymentExitPayload) {
         let handler = pendingResult
         pendingResult = nil
-        handler?(result)
+        handler?(payload)
     }
 
     internal func cancel() {
-        let cancelled = PaymentResult.failed(error: Self.error("CANCELLED", "The saved payment methods session was replaced or closed"))
+        let cancelled = PaymentExitPayload.failed(
+            error: Self.error("CANCELLED", "The saved payment methods session was replaced or closed")
+        )
         jsCallback = nil
         refusal = cancelled
         onExit(cancelled)
@@ -198,7 +219,7 @@ internal final class PaymentSessionHandlerImpl: PaymentSessionHandler {
     private let allMethods: NSArray
     private let sdkAuthorization: () -> String
     private let updating: () -> Bool
-    private let resolveToken: (_ paymentToken: String, _ cvc: String?, _ resultHandler: @escaping (PaymentResult) -> Void) -> Void
+    private let resolveToken: (_ paymentToken: String, _ cvc: String?, _ resultHandler: @escaping (PaymentExitPayload) -> Void) -> Void
 
     init(
         defaultMethod: NSDictionary,
@@ -206,7 +227,7 @@ internal final class PaymentSessionHandlerImpl: PaymentSessionHandler {
         allMethods: NSArray,
         sdkAuthorization: @escaping () -> String,
         updating: @escaping () -> Bool = { false },
-        resolveToken: @escaping (_ paymentToken: String, _ cvc: String?, _ resultHandler: @escaping (PaymentResult) -> Void) -> Void
+        resolveToken: @escaping (_ paymentToken: String, _ cvc: String?, _ resultHandler: @escaping (PaymentExitPayload) -> Void) -> Void
     ) {
         self.defaultMethod = defaultMethod
         self.lastUsedMethod = lastUsedMethod
@@ -240,26 +261,49 @@ internal final class PaymentSessionHandlerImpl: PaymentSessionHandler {
     }
 
     func confirmWithCustomerDefaultPaymentMethod(cvc: String?, resultHandler: @escaping (PaymentResult) -> Void) {
-        confirm(token: defaultMethod["payment_token"] as? String, cvc: cvc, resultHandler: resultHandler)
+        confirm(token: defaultMethod["payment_token"] as? String, cvc: cvc, resultHandler: { resultHandler($0.result) })
     }
 
     func confirmWithCustomerLastUsedPaymentMethod(cvc: String?, resultHandler: @escaping (PaymentResult) -> Void) {
-        confirm(token: lastUsedMethod["payment_token"] as? String, cvc: cvc, resultHandler: resultHandler)
+        confirm(token: lastUsedMethod["payment_token"] as? String, cvc: cvc, resultHandler: { resultHandler($0.result) })
     }
 
     func confirmWithCustomerPaymentToken(paymentToken: String, cvc: String?, resultHandler: @escaping (PaymentResult) -> Void) {
-        resolveToken(paymentToken, cvc, resultHandler)
+        resolveToken(paymentToken, cvc, { resultHandler($0.result) })
     }
 
     func confirmWithCustomerDefaultPaymentMethod(cvcWidget: CVCWidget, resultHandler: @escaping (PaymentResult) -> Void) {
-        confirm(widget: cvcWidget, token: defaultMethod["payment_token"] as? String, resultHandler: resultHandler)
+        confirm(widget: cvcWidget, token: defaultMethod["payment_token"] as? String, resultHandler: { resultHandler($0.result) })
     }
 
     func confirmWithCustomerLastUsedPaymentMethod(cvcWidget: CVCWidget, resultHandler: @escaping (PaymentResult) -> Void) {
-        confirm(widget: cvcWidget, token: lastUsedMethod["payment_token"] as? String, resultHandler: resultHandler)
+        confirm(widget: cvcWidget, token: lastUsedMethod["payment_token"] as? String, resultHandler: { resultHandler($0.result) })
     }
 
-    private func confirm(token: String?, cvc: String?, resultHandler: @escaping (PaymentResult) -> Void) {
+    // MARK: pass through: the bundle's raw result out
+
+    func confirmWithCustomerDefaultPaymentMethod(cvc: String? = nil, rawResultHandler: @escaping (PaymentExitPayload) -> Void) {
+        confirm(token: defaultMethod["payment_token"] as? String, cvc: cvc, resultHandler: rawResultHandler)
+    }
+
+    func confirmWithCustomerLastUsedPaymentMethod(cvc: String? = nil, rawResultHandler: @escaping (PaymentExitPayload) -> Void) {
+        confirm(token: lastUsedMethod["payment_token"] as? String, cvc: cvc, resultHandler: rawResultHandler)
+    }
+
+    func confirmWithCustomerPaymentToken(paymentToken: String, cvc: String? = nil, rawResultHandler: @escaping (PaymentExitPayload) -> Void)
+    {
+        resolveToken(paymentToken, cvc, rawResultHandler)
+    }
+
+    func confirmWithCustomerDefaultPaymentMethod(cvcWidget: CVCWidget, rawResultHandler: @escaping (PaymentExitPayload) -> Void) {
+        confirm(widget: cvcWidget, token: defaultMethod["payment_token"] as? String, resultHandler: rawResultHandler)
+    }
+
+    func confirmWithCustomerLastUsedPaymentMethod(cvcWidget: CVCWidget, rawResultHandler: @escaping (PaymentExitPayload) -> Void) {
+        confirm(widget: cvcWidget, token: lastUsedMethod["payment_token"] as? String, resultHandler: rawResultHandler)
+    }
+
+    private func confirm(token: String?, cvc: String?, resultHandler: @escaping (PaymentExitPayload) -> Void) {
         guard let token = token else {
             resultHandler(.failed(error: Self.noTokenError))
             return
@@ -267,7 +311,7 @@ internal final class PaymentSessionHandlerImpl: PaymentSessionHandler {
         resolveToken(token, cvc, resultHandler)
     }
 
-    private func confirm(widget: CVCWidget, token: String?, resultHandler: @escaping (PaymentResult) -> Void) {
+    private func confirm(widget: CVCWidget, token: String?, resultHandler: @escaping (PaymentExitPayload) -> Void) {
         guard let token = token else {
             resultHandler(.failed(error: Self.noTokenError))
             return

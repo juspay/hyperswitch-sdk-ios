@@ -27,7 +27,6 @@ internal class HyperModuleImpl: NSObject {
 
     internal weak var host: ReactHostManager?
 
-    private let applePayPaymentHandler = ApplePayHandler()
     private var presentCallback: (([Any]?) -> Void)? = nil
 
     internal var onAddPaymentMethod: (() -> Void)?
@@ -73,7 +72,9 @@ internal class HyperModuleImpl: NSObject {
 
     @objc(launchApplePay:callback:)
     internal func launchApplePay(_ rnMessage: String, _ rnCallback: @escaping ([Any]?) -> Void) {
-        applePayPaymentHandler.startPayment(rnMessage: rnMessage, rnCallback: rnCallback, presentCallback: self.presentCallback)
+        let presentCallback = self.presentCallback
+        self.presentCallback = nil
+        ApplePayHandler().startPayment(rnMessage: rnMessage, rnCallback: rnCallback, presentCallback: presentCallback)
     }
 
     @objc(startApplePay:callback:)
@@ -88,25 +89,42 @@ internal class HyperModuleImpl: NSObject {
 
     @objc(launchGPay:callback:)
     internal func launchGPay(_ rnMessage: String, _ rnCallback: @escaping ([Any]?) -> Void) {
+        rnCallback([["error": "Google Pay is not available on iOS"]])
     }
 
-    @objc(exitPaymentsheet:status:code:message:reset:)
-    internal func exitPaymentsheet(_ reactTag: NSNumber, _ status: String, _ code: String?, _ message: String?, _ reset: Bool) {
-        let result = PaymentResult.from(status: status, code: code, message: message)
+    @objc(exitPaymentsheet:status:type:code:message:reset:)
+    internal func exitPaymentsheet(
+        _ reactTag: NSNumber,
+        _ status: String,
+        _ type: String?,
+        _ code: String?,
+        _ message: String?,
+        _ reset: Bool
+    ) {
+        let payload = PaymentExitPayload(status: status, type: type, code: code, message: message)
         withPaymentSheet(reactTag) { vc, sheet in
+            let completion = sheet?.completion
+            sheet?.completion = nil
             guard let vc = vc else {
-                sheet?.completion?(result)
+                completion?(payload)
                 return
             }
-            vc.dismiss(animated: false) { sheet?.completion?(result) }
+            vc.dismiss(animated: false) { completion?(payload) }
         }
     }
 
-    @objc(exitWidgetPaymentsheet:status:code:message:reset:)
-    internal func exitWidgetPaymentsheet(_ reactTag: NSNumber, _ status: String, _ code: String?, _ message: String?, _ reset: Bool) {
-        let result = PaymentResult.from(status: status, code: code, message: message)
+    @objc(exitWidgetPaymentsheet:status:type:code:message:reset:)
+    internal func exitWidgetPaymentsheet(
+        _ reactTag: NSNumber,
+        _ status: String,
+        _ type: String?,
+        _ code: String?,
+        _ message: String?,
+        _ reset: Bool
+    ) {
+        let payload = PaymentExitPayload(status: status, type: type, code: code, message: message)
         withWidget(reactTag) { w in
-            w.handleConfirmPaymentResponse(result)
+            w.handleConfirmPaymentResponse(payload)
         }
     }
 
@@ -125,30 +143,38 @@ internal class HyperModuleImpl: NSObject {
     internal func updateWidgetHeight(_ height: NSNumber) {
     }
 
-    @objc(notifyWidgetPaymentResult:status:code:message:)
-    internal func notifyWidgetPaymentResult(_ rootTag: NSNumber, _ status: String, _ code: String?, _ message: String?) {
-        let result = PaymentResult.from(status: status, code: code, message: message)
+    @objc(notifyWidgetPaymentResult:status:type:code:message:)
+    internal func notifyWidgetPaymentResult(_ rootTag: NSNumber, _ status: String, _ type: String?, _ code: String?, _ message: String?) {
+        let payload = PaymentExitPayload(status: status, type: type, code: code, message: message)
         withWidget(rootTag) { w in
-            w.handleNonTerminalResult(result)
+            w.handleNonTerminalResult(payload)
         }
     }
 
-    @objc(onUpdateIntentEvent:eventType:status:code:message:)
-    internal func onUpdateIntentEvent(_ rootTag: NSNumber, _ type: String, _ status: String, _ code: String?, _ message: String?) {
-        let result = Self.encodeExitResult(status: status, code: code, message: message)
+    @objc(onUpdateIntentEvent:eventType:status:code:message:attempt:)
+    internal func onUpdateIntentEvent(
+        _ rootTag: NSNumber,
+        _ eventType: String,
+        _ status: String,
+        _ code: String?,
+        _ message: String?,
+        _ attempt: NSNumber?
+    ) {
+        let result = Self.encodeExitResult(status: status, code: code, message: message, attempt: attempt)
         resolveOwner(rootTag) { owner in
             guard let target = owner as? UpdateIntentReplyTarget else {
-                print("HyperModule: onUpdateIntentEvent has no prefetch owner for rootTag \(rootTag) (\(type))")
+                print("HyperModule: onUpdateIntentEvent has no prefetch owner for rootTag \(rootTag) (\(eventType))")
                 return
             }
-            target.onUpdateIntentReply(type: type, result: result)
+            target.onUpdateIntentReply(type: eventType, result: result)
         }
     }
 
-    private static func encodeExitResult(status: String, code: String?, message: String?) -> String {
-        var dict: [String: String] = ["status": status]
+    private static func encodeExitResult(status: String, code: String?, message: String?, attempt: NSNumber?) -> String {
+        var dict: [String: Any] = ["status": status]
         dict["code"] = code
         dict["message"] = message
+        dict["attempt"] = attempt
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
             let json = String(data: data, encoding: .utf8)
         else {
@@ -294,8 +320,40 @@ internal class HyperModuleImpl: NSObject {
 
     private func withPaymentSheet(_ rootTag: NSNumber, _ block: @escaping (UIViewController?, PaymentSheet?) -> Void) {
         resolveOwner(rootTag) { owner in
-            let sheet = owner as? PaymentSheet
+            if let owner {
+                let sheet = owner as? PaymentSheet
+                block(sheet?.presentedViewController, sheet)
+                return
+            }
+            let sheet = self.topmostPresentedPaymentSheet().flatMap { sheet -> PaymentSheet? in
+                guard let tag = sheet.presentedViewController?.view.surfaceRootTag,
+                      let surface = self.shim?.surface(forRootTag: tag),
+                      SurfaceOwners.owner(of: surface) === sheet
+                else { return sheet }
+                return nil
+            }
             block(sheet?.presentedViewController, sheet)
         }
+    }
+
+    private func topmostPresentedPaymentSheet() -> PaymentSheet? {
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .sorted { $0.isKeyWindow && !$1.isKeyWindow }
+        for window in windows {
+            var found: PaymentSheet?
+            var current = window.rootViewController
+            while let vc = current {
+                if let sheet = (vc as? HyperUIViewController)?.paymentSheet {
+                    found = sheet
+                }
+                current = vc.presentedViewController
+            }
+            if let found {
+                return found
+            }
+        }
+        return nil
     }
 }

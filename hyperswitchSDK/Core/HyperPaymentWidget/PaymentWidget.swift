@@ -15,12 +15,12 @@ public class PaymentWidget: UIControl {
     private let paymentSession: PaymentSession
     private let configuration: PaymentSheet.Configuration?
     private var configurationDict: [String: Any]?
-    private var widgetReactTag: NSNumber?
+    private(set) var widgetReactTag: NSNumber?
     private var rootView: UIView?
     private var initialProperties: [String: Any] = [:]
     private var confirmSequence = 0
-    private var initCallback: ((PaymentResult) -> Void)?
-    private var confirmCompletion: ((PaymentResult) -> Void)?
+    private var initCallback: ((PaymentExitPayload) -> Void)?
+    private var confirmCompletion: ((PaymentExitPayload) -> Void)?
     private var confirmInFlight = false
     private var shouldProceedWithPaymentCallback: ((PaymentRequestData, @escaping (Bool) -> Void) -> Void)?
     private var reactManager: RNViewManager { RNViewManager.shared }
@@ -34,7 +34,7 @@ public class PaymentWidget: UIControl {
         self.paymentSession = paymentSession
         self.configuration = configuration
         self.configurationDict = nil
-        self.initCallback = completion
+        self.initCallback = { completion($0.result) }
         super.init(frame: .zero)
         commonInit()
     }
@@ -47,7 +47,21 @@ public class PaymentWidget: UIControl {
         self.paymentSession = paymentSession
         self.configuration = nil
         self.configurationDict = configurationDict
-        self.initCallback = completion
+        self.initCallback = { completion($0.result) }
+        super.init(frame: .zero)
+        commonInit()
+    }
+
+    /// Pass-through both ways: raw configuration in, and the bundle's raw results out.
+    internal init(
+        paymentSession: PaymentSession,
+        configurationDict: [String: Any]?,
+        rawCompletion: @escaping (PaymentExitPayload) -> Void
+    ) {
+        self.paymentSession = paymentSession
+        self.configuration = nil
+        self.configurationDict = configurationDict
+        self.initCallback = rawCompletion
         super.init(frame: .zero)
         commonInit()
     }
@@ -126,6 +140,11 @@ public class PaymentWidget: UIControl {
     }
 
     public func confirm(completion: ((PaymentResult) -> Void)? = nil) {
+        confirm(rawCompletion: completion.map { completion in { completion($0.result) } })
+    }
+
+    /// `confirm(completion:)` for a pass-through caller: the bundle's raw result out.
+    internal func confirm(rawCompletion completion: ((PaymentExitPayload) -> Void)?) {
         DispatchQueue.main.async {
             guard !self.confirmInFlight else {
                 // The confirm in flight keeps its completion; this one is answered at once.
@@ -186,19 +205,19 @@ public class PaymentWidget: UIControl {
         }
     }
 
-    internal func handleNonTerminalResult(_ result: PaymentResult) {
+    internal func handleNonTerminalResult(_ payload: PaymentExitPayload) {
         confirmInFlight = false
         let completion = confirmCompletion
         confirmCompletion = nil
-        completion?(result)
+        completion?(payload)
     }
 
-    internal func handleConfirmPaymentResponse(_ result: PaymentResult) {
+    internal func handleConfirmPaymentResponse(_ payload: PaymentExitPayload) {
         confirmInFlight = false
         let completion = confirmCompletion ?? initCallback
         confirmCompletion = nil
         initCallback = nil
-        completion?(result)
+        completion?(payload)
         rootView?.removeFromSuperview()
         rootView = nil
         widgetReactTag = nil

@@ -103,7 +103,12 @@ RCT_EXPORT_MODULE()
                   result:(JS::NativeHyperModule::PaymentExitResult &)result
                    reset:(BOOL)reset
 {
-  [_impl exitPaymentsheet:@(rootTag) status:result.status() code:result.code() message:result.message() reset:reset];
+  [_impl exitPaymentsheet:@(rootTag)
+                    status:result.status()
+                      type:result.type()
+                      code:result.code()
+                   message:result.message()
+                     reset:reset];
 }
 
 - (void)exitPaymentMethodManagement:(NSInteger)rootTag result:(NSString *)result reset:(BOOL)reset
@@ -115,7 +120,12 @@ RCT_EXPORT_MODULE()
                         result:(JS::NativeHyperModule::PaymentExitResult &)result
                          reset:(BOOL)reset
 {
-  [_impl exitWidgetPaymentsheet:@(rootTag) status:result.status() code:result.code() message:result.message() reset:reset];
+  [_impl exitWidgetPaymentsheet:@(rootTag)
+                          status:result.status()
+                            type:result.type()
+                            code:result.code()
+                         message:result.message()
+                           reset:reset];
 }
 
 - (void)exitWidget:(JS::NativeHyperModule::PaymentExitResult &)result widgetType:(NSString *)widgetType
@@ -140,7 +150,11 @@ RCT_EXPORT_MODULE()
 
 - (void)notifyWidgetPaymentResult:(NSInteger)rootTag result:(JS::NativeHyperModule::PaymentExitResult &)result
 {
-  [_impl notifyWidgetPaymentResult:@(rootTag) status:result.status() code:result.code() message:result.message()];
+  [_impl notifyWidgetPaymentResult:@(rootTag)
+                             status:result.status()
+                               type:result.type()
+                               code:result.code()
+                            message:result.message()];
 }
 
 - (void)emitPaymentEvent:(NSInteger)rootTag eventType:(NSString *)eventType payload:(NSDictionary *)payload
@@ -152,7 +166,8 @@ RCT_EXPORT_MODULE()
                   eventType:(NSString *)eventType
                      result:(JS::NativeHyperModule::PaymentExitResult &)result
 {
-  [_impl onUpdateIntentEvent:@(rootTag) eventType:eventType status:result.status() code:result.code() message:result.message()];
+  NSNumber *attempt = result.attempt().has_value() ? @((NSInteger)result.attempt().value()) : nil;
+  [_impl onUpdateIntentEvent:@(rootTag) eventType:eventType status:result.status() code:result.code() message:result.message() attempt:attempt];
 }
 
 - (void)onPaymentConfirmButtonClick:(NSInteger)rootTag

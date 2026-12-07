@@ -78,9 +78,14 @@ RCT_EXPORT_MODULE()
                   callback:callback];
 }
 
+- (void)updateWalletSupport:(NSInteger)rootTag isSupported:(BOOL)isSupported
+{
+  [_impl updateWalletSupport:@(rootTag) isSupported:isSupported];
+}
+
 - (void)exitHeadless:(NSInteger)rootTag result:(JS::NativeHyperHeadless::PaymentExitResult &)result
 {
-  [_impl exitHeadless:@(rootTag) status:result.status() code:result.code() message:result.message()];
+  [_impl exitHeadless:@(rootTag) status:result.status() type:result.type() code:result.code() message:result.message()];
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
