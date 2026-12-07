@@ -80,7 +80,6 @@ public final class PaymentMethodManagement {
         let sheet = PaymentMethodManagementSheet(
             host: host,
             props: props,
-            paymentEventListener: nil,
             completion: completion
         )
         sheet.present(from: viewController)

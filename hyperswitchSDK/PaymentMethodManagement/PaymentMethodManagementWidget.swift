@@ -16,7 +16,6 @@ public class PaymentMethodManagementWidget: UIControl {
     private var widgetReactTag: NSNumber?
     private var rootView: UIView?
     private var tokenizeCallback: ((PaymentResult) -> Void)?
-    internal var paymentEventListener: PaymentEventListener?
 
     internal init(
         hyperswitchConfiguration: HyperswitchConfiguration,
@@ -86,16 +85,7 @@ extension PaymentMethodManagementWidget: PaymentMethodManagementEventTarget {
         resolveTokenize(result)
     }
 
-    internal func pmmPaymentEvent(type: String, payload: [String: Any]) {
-        guard let listener = paymentEventListener,
-              let eventName = PaymentEventType(rawValue: type) else { return }
-        guard let event = PaymentEvent(eventName: eventName, rawPayload: payload) else { return }
-        if Thread.isMainThread {
-            listener.onPaymentEvent(event)
-        } else {
-            DispatchQueue.main.async { listener.onPaymentEvent(event) }
-        }
-    }
+    internal func pmmPaymentEvent(type: String, payload: [String: Any]) {}
 
     private func resolveTokenize(_ result: PaymentResult) {
         let callback = tokenizeCallback

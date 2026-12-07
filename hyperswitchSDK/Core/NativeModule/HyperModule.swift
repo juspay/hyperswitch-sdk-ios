@@ -10,6 +10,11 @@ import HyperswitchReactNative
 import HyperswitchShared
 internal import React
 
+/// A surface that receives payment events: the payment sheet, the payment widget, the CVC widget.
+internal protocol PaymentEventOwner: AnyObject {
+    func dispatchPaymentEvent(type: String, payload: [String: Any])
+}
+
 @objc(HyperModuleShim)
 internal protocol HyperModuleShim: NSObjectProtocol {
     @objc(attachImpl:)
@@ -186,14 +191,8 @@ internal class HyperModuleImpl: NSObject {
     @objc(emitPaymentEvent:eventType:payload:)
     internal func emitPaymentEvent(_ rootTag: NSNumber, _ eventType: String, _ payload: NSDictionary) {
         let map = (payload as? [String: Any]) ?? [:]
-        resolveSubscribingTarget(rootTag) { target in
-            if let widget = target as? PaymentWidget {
-                widget.dispatchPaymentEvent(type: eventType, payload: map)
-            } else if let cvc = target as? CVCWidget {
-                cvc.dispatchPaymentEvent(type: eventType, payload: map)
-            } else if let sheet = target as? PaymentSheet {
-                sheet.dispatchPaymentEvent(type: eventType, payload: map)
-            }
+        resolveOwner(rootTag) { owner in
+            (owner as? PaymentEventOwner)?.dispatchPaymentEvent(type: eventType, payload: map)
         }
     }
 
@@ -272,7 +271,7 @@ internal class HyperModuleImpl: NSObject {
 
     @objc(onPaymentConfirmButtonClick:payload:callback:)
     internal func onPaymentConfirmButtonClick(_ rootTag: NSNumber, _ payload: String, _ callback: @escaping ([Any]?) -> Void) {
-        resolveSubscribingTarget(rootTag) { target in
+        resolveOwner(rootTag) { target in
             if let widget = target as? PaymentWidget {
                 widget.handleShouldProceedWithPayment(payload: payload) { shouldProceed in
                     callback([shouldProceed])
@@ -300,10 +299,6 @@ internal class HyperModuleImpl: NSObject {
             guard let widget = owner as? PaymentWidget else { return }
             block(widget)
         }
-    }
-
-    private func resolveSubscribingTarget(_ rootTag: NSNumber, _ block: @escaping (AnyObject?) -> Void) {
-        resolveOwner(rootTag, block)
     }
 
     /// Root tag → surface object → the native object that owns it (a sheet, a widget, a

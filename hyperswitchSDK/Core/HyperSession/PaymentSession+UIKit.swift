@@ -12,7 +12,7 @@ import UIKit
 
 extension PaymentSession {
 
-    /// Presents the sheet. Events listed in `configuration.subscriptionEvents` go to `onChange`;
+    /// Presents the sheet. Events listed in `configuration.subscriptionEvents` go to `onChange`.
     public func presentPaymentSheet(
         viewController: UIViewController,
         configuration: PaymentSheet.Configuration? = nil,

@@ -149,7 +149,9 @@ public class CVCWidget: UIControl {
         initialProperties["props"] = inner
         surface.properties = initialProperties
     }
+}
 
+extension CVCWidget: PaymentEventOwner {
     internal func dispatchPaymentEvent(type: String, payload: [String: Any]) {
         events.dispatch(type: type, payload: payload)
     }

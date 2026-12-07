@@ -8,11 +8,13 @@
 import Foundation
 import HyperswitchShared
 
-extension PaymentSheet {
+extension PaymentSheet: PaymentEventOwner {
     internal func dispatchPaymentEvent(type: String, payload: [String: Any]) {
         events.dispatch(type: type, payload: payload)
     }
+}
 
+extension PaymentSheet {
     public func shouldProceedWithPayment(_ callback: @escaping (PaymentRequestData, @escaping (Bool) -> Void) -> Void) {
         self.shouldProceedWithPaymentCallback = callback
     }

@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import CoreFoundation
 
 public enum PaymentEventData: Sendable {
 
@@ -15,17 +14,6 @@ public enum PaymentEventData: Sendable {
     case formStatusChange(FormStatusChange)
     case billingDetailsChange(BillingDetailsChange)
     case cvcStatusChange(CvcStatusChange)
-
-    /// JSON representation for wrapper bridges.
-    public func toDictionary() -> [String: Any] {
-        switch self {
-        case .cardDetailsChange(let data): return data.toDictionary()
-        case .paymentMethodChange(let data): return data.toDictionary()
-        case .formStatusChange(let data): return data.toDictionary()
-        case .billingDetailsChange(let data): return data.toDictionary()
-        case .cvcStatusChange(let data): return data.toDictionary()
-        }
-    }
 
     public struct CardDetailsChange: Sendable {
         public let bin: String?
@@ -58,26 +46,9 @@ public enum PaymentEventData: Sendable {
                 isExpiryValid: try reader.boolean("isExpiryValid")
             )
         }
-
-        fileprivate func toDictionary() -> [String: Any] {
-            [
-                "bin": bin.map { $0 as Any } ?? NSNull(),
-                "extendedBin": extendedBin.map { $0 as Any } ?? NSNull(),
-                "last4": last4.map { $0 as Any } ?? NSNull(),
-                "brand": brand.map { $0 as Any } ?? NSNull(),
-                "expiryMonth": expiryMonth.map { $0 as Any } ?? NSNull(),
-                "expiryYear": expiryYear.map { $0 as Any } ?? NSNull(),
-                "formattedExpiry": formattedExpiry.map { $0 as Any } ?? NSNull(),
-                "isCardNumberComplete": isCardNumberComplete,
-                "isCardNumberValid": isCardNumberValid,
-                "isExpiryComplete": isExpiryComplete,
-                "isExpiryValid": isExpiryValid,
-                "isCvcComplete": isCvcComplete
-            ]
-        }
     }
 
-    public struct PaymentMethodChange: Sendable {
+    public struct PaymentMethodChange: Sendable, Encodable {
         public let paymentMethod: String
         public let paymentMethodType: String
         public let isSavedPaymentMethod: Bool
@@ -92,24 +63,15 @@ public enum PaymentEventData: Sendable {
                 isOneClickWallet: try reader.boolean("isOneClickWallet")
             )
         }
-
-        fileprivate func toDictionary() -> [String: Any] {
-            [
-                "paymentMethod": paymentMethod,
-                "paymentMethodType": paymentMethodType,
-                "isSavedPaymentMethod": isSavedPaymentMethod,
-                "isOneClickWallet": isOneClickWallet
-            ]
-        }
     }
 
-    public enum FormStatusValue: String, Sendable {
+    public enum FormStatusValue: String, Sendable, Encodable {
         case empty = "EMPTY"
         case filling = "FILLING"
         case complete = "COMPLETE"
     }
 
-    public struct FormStatusChange: Sendable {
+    public struct FormStatusChange: Sendable, Encodable {
         public let status: FormStatusValue
 
         static func from(_ map: [String: Any]) throws -> FormStatusChange {
@@ -117,12 +79,6 @@ public enum PaymentEventData: Sendable {
             return FormStatusChange(
                 status: try reader.formStatus()
             )
-        }
-
-        fileprivate func toDictionary() -> [String: Any] {
-            [
-                "status": status.rawValue
-            ]
         }
     }
 
@@ -139,17 +95,9 @@ public enum PaymentEventData: Sendable {
                 postalCode: try reader.nullableString("postalCode")
             )
         }
-
-        fileprivate func toDictionary() -> [String: Any] {
-            [
-                "country": country.map { $0 as Any } ?? NSNull(),
-                "state": state.map { $0 as Any } ?? NSNull(),
-                "postalCode": postalCode.map { $0 as Any } ?? NSNull()
-            ]
-        }
     }
 
-    public struct CvcStatusChange: Sendable {
+    public struct CvcStatusChange: Sendable, Encodable {
         public let cvcStatus: CvcStatusDetails
 
         static func from(_ map: [String: Any]) throws -> CvcStatusChange {
@@ -158,15 +106,9 @@ public enum PaymentEventData: Sendable {
                 cvcStatus: try reader.cvcStatus()
             )
         }
-
-        fileprivate func toDictionary() -> [String: Any] {
-            [
-                "cvcStatus": ["isCvcEmpty": cvcStatus.isCvcEmpty, "isCvcComplete": cvcStatus.isCvcComplete]
-            ]
-        }
     }
 
-    public struct CvcStatusDetails: Sendable {
+    public struct CvcStatusDetails: Sendable, Encodable {
         public let isCvcEmpty: Bool
         public let isCvcComplete: Bool
     }

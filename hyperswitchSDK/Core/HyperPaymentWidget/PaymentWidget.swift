@@ -226,7 +226,9 @@ public class PaymentWidget: UIControl {
     private static func error(_ domain: String, _ message: String) -> NSError {
         .hyperswitch(domain, message)
     }
+}
 
+extension PaymentWidget: PaymentEventOwner {
     internal func dispatchPaymentEvent(type: String, payload: [String: Any]) {
         events.dispatch(type: type, payload: payload)
     }
