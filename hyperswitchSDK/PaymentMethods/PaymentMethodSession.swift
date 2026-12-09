@@ -8,12 +8,19 @@
 import Foundation
 import HyperswitchShared
 
+/// What a payment method session needs. `vaultDetails` comes from the `vault_details` your
+/// server's payment method session returned.
 public struct PaymentMethodSessionConfiguration {
-    internal let sdkAuthorization: String
+    public var vaultDetails: VaultDetails
+    /// The lowest appearance layer of every form of this session.
+    public var appearance: Appearance?
+    /// The language of field labels and error messages, such as `en` or `fr`.
+    public var locale: String?
 
-    /// [sdkAuthorization] comes from your server's payment method session.
-    public init(sdkAuthorization: String) {
-        self.sdkAuthorization = sdkAuthorization
+    public init(vaultDetails: VaultDetails, appearance: Appearance? = nil, locale: String? = nil) {
+        self.vaultDetails = vaultDetails
+        self.appearance = appearance
+        self.locale = locale
     }
 }
 

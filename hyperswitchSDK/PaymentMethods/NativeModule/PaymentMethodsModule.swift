@@ -48,7 +48,7 @@ internal protocol PaymentMethodsModuleShim: NSObjectProtocol {
     @objc(attachImpl:)
     func attach(impl: PaymentMethodsModuleImpl)
     @objc(emitCommand:)
-    func emitCommand(_ payload: [String: Any])
+    func emitCommand(_ payload: [String: Any]) -> Bool
     @objc(surfaceForRootTag:)
     func surface(forRootTag rootTag: NSNumber) -> AnyObject?
 }
@@ -64,9 +64,16 @@ internal final class PaymentMethodsModuleImpl: NSObject {
     }
 
     /// Reaches the bundle only once it has subscribed, which it does as it loads. A form
-    /// therefore holds its commands until its own root has been heard from.
-    internal func send(command: [String: Any]) {
-        onMain { self.shim?.emitCommand(command) }
+    /// therefore holds its commands until its own root has been heard from. False when the
+    /// module has gone (React Native released it), or the bundle is not listening: nothing would
+    /// answer the command.
+    /// Main thread only, as every form's call is: from another thread it could not know whether
+    /// the command went out, so it says it did not, and the caller answers.
+    @discardableResult
+    internal func send(command: [String: Any]) -> Bool {
+        guard Thread.isMainThread, let shim = self.shim else { return false }
+        /// False too when the bundle is not listening: the command would be dropped unanswered.
+        return shim.emitCommand(command)
     }
 
     @objc(emitFieldEvent:eventName:payload:)
