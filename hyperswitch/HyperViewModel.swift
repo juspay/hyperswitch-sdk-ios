@@ -39,7 +39,12 @@ class HyperViewModel: ObservableObject {
     func preparePaymentSheet() {
         Task {
             do {
-                let json = try await NetworkUtility.fetchData(from: "/create-payment-intent", baseUrl: backendUrl)
+                // POST: the mock server creates payments on POST only.
+                let json = try await NetworkUtility.postData(
+                    to: "/create-payment-intent",
+                    body: ["amount": 100, "currency": "USD"],
+                    baseUrl: backendUrl
+                )
                 guard let sdkAuthorization = json["sdkAuthorization"] as? String,
                     let publishableKey = json["publishableKey"] as? String,
                     let profileId = json["profileId"] as? String
