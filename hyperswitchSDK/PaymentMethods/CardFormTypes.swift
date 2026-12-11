@@ -24,6 +24,13 @@ public struct CardDetails: Equatable {
     public let brand: String?
     public let expiryMonth: String?
     public let expiryYear: String?
+    /// The expiry as the field shows it, such as `12 / 30`.
+    public let formattedExpiry: String?
+    public let isCardNumberComplete: Bool
+    public let isCvcComplete: Bool
+    public let isExpiryComplete: Bool
+    public let isCardNumberValid: Bool
+    public let isExpiryValid: Bool
 
     internal init(_ payload: [String: Any]) {
         bin = payload["bin"] as? String
@@ -32,7 +39,46 @@ public struct CardDetails: Equatable {
         brand = payload["brand"] as? String
         expiryMonth = payload["expiryMonth"] as? String
         expiryYear = payload["expiryYear"] as? String
+        formattedExpiry = payload["formattedExpiry"] as? String
+        isCardNumberComplete = payload["isCardNumberComplete"] as? Bool ?? false
+        isCvcComplete = payload["isCvcComplete"] as? Bool ?? false
+        isExpiryComplete = payload["isExpiryComplete"] as? Bool ?? false
+        isCardNumberValid = payload["isCardNumberValid"] as? Bool ?? false
+        isExpiryValid = payload["isExpiryValid"] as? Bool ?? false
     }
+}
+
+/// A card the customer saved earlier, for collecting its security code again: pass it to the
+/// CVC field (`CardFieldOptions.savedCard`), which must then be the form's only field.
+public struct SavedCard: Equatable {
+    /// The saved card's `payment_method_token`.
+    public let paymentMethodToken: String
+    /// The card network, such as `Visa`, so the field can check the code's length.
+    public let cardNetwork: String?
+
+    public init(paymentMethodToken: String, cardNetwork: String? = nil) {
+        self.paymentMethodToken = paymentMethodToken
+        self.cardNetwork = cardNetwork
+    }
+
+    internal var wire: [String: Any] {
+        var wire: [String: Any] = ["paymentMethodToken": paymentMethodToken]
+        if let cardNetwork { wire["paymentMethodData"] = ["card": ["cardNetwork": cardNetwork]] }
+        return wire
+    }
+
+    internal init?(wire: [String: Any]) {
+        guard let token = wire["paymentMethodToken"] as? String else { return nil }
+        let card = (wire["paymentMethodData"] as? [String: Any])?["card"] as? [String: Any]
+        self.init(paymentMethodToken: token, cardNetwork: card?["cardNetwork"] as? String)
+    }
+}
+
+/// The token is left out of what is printed, logged or dumped.
+extension SavedCard: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "SavedCard(paymentMethodToken: ***, cardNetwork: \(cardNetwork ?? "nil"))" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: ["cardNetwork": cardNetwork as Any]) }
 }
 
 public struct CardFieldState: Equatable {
@@ -81,17 +127,43 @@ public struct CardFormState: Equatable {
     }
 }
 
+/// Why the form, or one of its fields, cannot work. `elementType` is nil when the form itself
+/// failed: it cannot tokenize. When it names a field, only that field failed: it shows nothing and
+/// takes no room, and the form keeps running.
 public struct CardFormError: Error, Equatable {
     public let message: String
+    public let elementType: CardElementType?
+
+    internal init(message: String, elementType: CardElementType? = nil) {
+        self.message = message
+        self.elementType = elementType
+    }
 }
 
 public struct TokenizedCard {
     public let vaultType: String?
     /// The vault's tokens by name. The Hyperswitch vault returns `payment_method_token`.
     public let tokens: [String: String]
+    /// The vault's own response, as it returned it.
+    public let raw: Any?
+    /// For a CVC field given a `SavedCard`: that card, whose code was collected.
+    public let savedCard: SavedCard?
     public let card: CardDetails?
 
     public var paymentMethodToken: String? { tokens["payment_method_token"] }
+}
+
+/// The tokens and the vault's response are left out of what is printed, logged or dumped, as a
+/// `SavedCard`'s token is.
+extension TokenizedCard: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        let tokens = self.tokens.keys.sorted().map { "\($0)=***" }.joined(separator: ", ")
+        let savedCard = self.savedCard.map { String(describing: $0) } ?? "nil"
+        let card = self.card.map { String(describing: $0) } ?? "nil"
+        return "TokenizedCard(vaultType: \(vaultType ?? "nil"), tokens: [\(tokens)], raw: \(raw == nil ? "nil" : "***"), savedCard: \(savedCard), card: \(card))"
+    }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: ["description": description]) }
 }
 
 public struct TokenizeError: Error, Equatable {
@@ -146,12 +218,15 @@ public struct TokenizeError: Error, Equatable {
             TokenizedCard(
                 vaultType: result["vaultType"] as? String,
                 tokens: tokens,
+                raw: data["raw"],
+                savedCard: (data["savedCard"] as? [String: Any]).flatMap(SavedCard.init(wire:)),
                 card: (result["card"] as? [String: Any]).map(CardDetails.init)
             )
         )
     }
 }
 
+/// A field's options. The names are the web SDK's. An option left nil takes the default.
 public struct CardFieldOptions {
     public enum LabelBehavior: String { case above, floating, never }
     public enum ErrorDisplay: String { case none, colorOnly, inline }
@@ -159,14 +234,22 @@ public struct CardFieldOptions {
         case standard = "default"
         case hidden
     }
+    public enum CardBrandIcon: String { case standard, hidden, animated, hideGeneric }
 
     public var placeholder: String?
     public var label: String?
     public var labelBehavior: LabelBehavior?
     public var errorDisplay: ErrorDisplay?
+    /// Opt out of the default styling.
     public var unstyled: Bool?
     /// Read by the CVC field only.
     public var cvcIcon: CvcIcon?
+    /// Read by the card number field only.
+    public var cardBrandIcon: CardBrandIcon?
+    /// CVC field only: collect the code again for this saved card. See `SavedCard`.
+    public var savedCard: SavedCard?
+    /// The field's own styles, above every appearance.
+    public var styles: FieldStyles?
 
     public init(
         placeholder: String? = nil,
@@ -174,7 +257,10 @@ public struct CardFieldOptions {
         labelBehavior: LabelBehavior? = nil,
         errorDisplay: ErrorDisplay? = nil,
         unstyled: Bool? = nil,
-        cvcIcon: CvcIcon? = nil
+        cvcIcon: CvcIcon? = nil,
+        cardBrandIcon: CardBrandIcon? = nil,
+        savedCard: SavedCard? = nil,
+        styles: FieldStyles? = nil
     ) {
         self.placeholder = placeholder
         self.label = label
@@ -182,8 +268,27 @@ public struct CardFieldOptions {
         self.errorDisplay = errorDisplay
         self.unstyled = unstyled
         self.cvcIcon = cvcIcon
+        self.cardBrandIcon = cardBrandIcon
+        self.savedCard = savedCard
+        self.styles = styles
     }
 
+    /// These options with `base` beneath them: an option set here wins, one left nil comes from `base`.
+    internal func over(_ base: CardFieldOptions) -> CardFieldOptions {
+        CardFieldOptions(
+            placeholder: placeholder ?? base.placeholder,
+            label: label ?? base.label,
+            labelBehavior: labelBehavior ?? base.labelBehavior,
+            errorDisplay: errorDisplay ?? base.errorDisplay,
+            unstyled: unstyled ?? base.unstyled,
+            cvcIcon: cvcIcon ?? base.cvcIcon,
+            cardBrandIcon: cardBrandIcon ?? base.cardBrandIcon,
+            savedCard: savedCard ?? base.savedCard,
+            styles: styles?.over(base.styles) ?? base.styles
+        )
+    }
+
+    /// The field descriptor's options (`FieldDescriptor` in hosted/protocol.ts).
     internal var props: [String: Any] {
         var props: [String: Any] = [:]
         props["placeholder"] = placeholder
@@ -192,6 +297,11 @@ public struct CardFieldOptions {
         props["errorDisplay"] = errorDisplay?.rawValue
         props["unstyled"] = unstyled
         props["cvcIcon"] = cvcIcon?.rawValue
+        var options: [String: Any] = [:]
+        options["cardBrandIcon"] = cardBrandIcon?.rawValue
+        options["savedCard"] = savedCard?.wire
+        if !options.isEmpty { props["options"] = options }
+        if let styles = styles?.wire, !styles.isEmpty { props["styles"] = styles }
         return props
     }
 }

@@ -56,12 +56,14 @@ RCT_EXPORT_MODULE()
   return [_surfacePresenter surfaceForRootTag:rootTag.intValue];
 }
 
-- (void)emitCommand:(NSDictionary<NSString *, id> *)payload
+/// NO when the bundle has not subscribed: the command would go nowhere, so the caller answers.
+- (BOOL)emitCommand:(NSDictionary<NSString *, id> *)payload
 {
   if (!_eventEmitterCallback) {
-    return;
+    return NO;
   }
   [self emitOnCommand:payload];
+  return YES;
 }
 
 #pragma mark - NativeHyperPaymentMethodsSpec

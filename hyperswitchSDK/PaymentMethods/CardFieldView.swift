@@ -24,16 +24,30 @@ public final class CardFieldView: UIView {
     /// The latest snapshot, or nil before the field has reported.
     public private(set) var state: CardFieldState?
 
-    /// Kept so the form, and with it the card, lasts while any of its fields is in use.
-    private let form: CardForm
+    /// Not kept alive by its fields: the app holds the form, and releasing it clears the card,
+    /// so its fields go blank (the form's screen goes, and a field without one draws nothing).
+    private weak var form: CardForm?
     private var contentHeight: CGFloat = 0
+
+    /// The options the field runs with: its own, laid over its form's defaults.
+    private var options: CardFieldOptions
+    /// The bundle has drawn this field, so it can take an update.
+    private var drawn = false
+    /// An `update` made before the field was drawn, sent once it is.
+    private var updateWaiting = false
 
     internal init(form: CardForm, host: PaymentMethodsHost, elementType: CardElementType, options: CardFieldOptions) {
         self.form = form
         self.elementType = elementType
+        self.options = options
         super.init(frame: .zero)
 
-        var props = options.props
+        /// A saved card stays out of the screen's first props, which React Native prints in
+        /// development builds. It follows as an update once the field is drawn, as one chosen later would.
+        var first = options
+        first.savedCard = nil
+        var props = first.props
+        updateWaiting = options.savedCard != nil
         props["type"] = PaymentMethodsProtocol.fieldType
         props["protocolVersion"] = PaymentMethodsProtocol.version
         props["formId"] = form.formId
@@ -68,16 +82,41 @@ public final class CardFieldView: UIView {
         CGSize(width: UIView.noIntrinsicMetric, height: contentHeight > 0 ? contentHeight : UIView.noIntrinsicMetric)
     }
 
+    /// Takes no room: the field shows nothing, because its form was released or its root could
+    /// not be shown. As Android's field does once stopped.
+    internal func collapse() {
+        guard contentHeight != 0 else { return }
+        contentHeight = 0
+        invalidateIntrinsicContentSize()
+    }
+
     public func focus() {
-        form.send(fieldCommand: "focus", for: elementType)
+        form?.send(fieldCommand: "focus", for: elementType)
     }
 
     public func blur() {
-        form.send(fieldCommand: "blur", for: elementType)
+        form?.send(fieldCommand: "blur", for: elementType)
     }
 
     public func clear() {
-        form.send(fieldCommand: "clear", for: elementType)
+        form?.send(fieldCommand: "clear", for: elementType)
+    }
+
+    /// Changes the field's options. An option set in `options` replaces the field's; one left nil
+    /// keeps it, so an option cannot be taken away once set (a `SavedCard` included): make a new
+    /// field for that. Give a CVC field its `SavedCard` this way when the card is chosen after the
+    /// field is on screen.
+    public func update(_ options: CardFieldOptions) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.update(options) }
+            return
+        }
+        self.options = options.over(self.options)
+        if drawn {
+            form?.sendUpdate(self.options, for: elementType)
+        } else {
+            updateWaiting = true
+        }
     }
 }
 
@@ -86,6 +125,11 @@ extension CardFieldView: PaymentMethodsEventTarget {
     internal func paymentMethodsEvent(_ name: String, payload: [String: Any]) {
         switch name {
         case PaymentMethodsProtocol.FieldEvent.ready:
+            drawn = true
+            if updateWaiting {
+                updateWaiting = false
+                form?.sendUpdate(options, for: elementType)
+            }
             onReady?()
 
         case PaymentMethodsProtocol.FieldEvent.change:
@@ -104,6 +148,13 @@ extension CardFieldView: PaymentMethodsEventTarget {
             guard height != contentHeight else { return }
             contentHeight = height
             invalidateIntrinsicContentSize()
+
+        case PaymentMethodsProtocol.FieldEvent.error:
+            /// The bundle could not show this field: its root shows nothing, so the field takes no
+            /// room, and the form's `onError` says why. The form keeps running.
+            collapse()
+            let message = payload["message"] as? String ?? "The card field could not be shown."
+            form?.onError?(CardFormError(message: message, elementType: elementType))
 
         default:
             break
