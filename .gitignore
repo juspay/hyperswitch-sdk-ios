@@ -2,6 +2,8 @@
 #
 .DS_Store
 .build/
+Package.resolved
+nca_demo_root.crt
 
 # Xcode
 #

@@ -59,6 +59,19 @@ products:
   HyperswitchAuthenticationNetcetera3DS: [HyperswitchAuthenticationNetcetera3DS]
   HyperswitchAuthenticationTrident3DS: [HyperswitchAuthenticationTrident3DS]
 
-# Third-party xcframeworks whose code signature is removed when staged. SPM rejects an
-# expired signature;
-signature_strip_allowlist: [ThreeDS_SDK]
+signature_strip_allowlist: [ThreeDS_SDK, React, ReactNativeDependencies]
+
+debug_symbol_strip: [HyperswitchScanCard]
+
+package_targets:
+  ThreeDS_SDK: HyperswitchNetceteraThreeDSSDK
+
+privacy_apis:
+  React:
+    bundles: HyperswitchReactNative.xcframework/ios-arm64/*.framework/*_privacy.bundle
+  ReactNativeDependencies:
+    bundles: ReactNativeDependencies.xcframework/ios-arm64/*.framework/*.bundle
+  HyperCore:
+    apis:
+      NSPrivacyAccessedAPICategoryFileTimestamp: [C617.1]
+      NSPrivacyAccessedAPICategoryUserDefaults: [CA92.1]

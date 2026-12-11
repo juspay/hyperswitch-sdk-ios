@@ -16,6 +16,7 @@ module FrameworkGen
     'iphoneos' => 'generic/platform=iOS',
     'iphonesimulator' => 'generic/platform=iOS Simulator',
   }.freeze
+  IOS_SLICES = %w[ios-arm64 ios-arm64_x86_64-simulator].freeze
 
   module_function
 
@@ -39,6 +40,18 @@ module FrameworkGen
 
   def signature_strip_allowlist
     products_config.fetch('signature_strip_allowlist', [])
+  end
+
+  def privacy_apis
+    products_config.fetch('privacy_apis', {})
+  end
+
+  def debug_symbol_strip
+    products_config.fetch('debug_symbol_strip', [])
+  end
+
+  def package_targets
+    products_config.fetch('package_targets', {})
   end
 
   # The one framework that holds React Native.

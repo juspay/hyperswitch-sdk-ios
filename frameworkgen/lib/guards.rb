@@ -11,8 +11,6 @@ end
 xcframeworks = Dir.glob(File.join(ARTIFACTS, '*.xcframework')).to_h { |path| [File.basename(path, '.xcframework'), path] }
 ours = frameworks
 
-IOS_SLICES = %w[ios-arm64 ios-arm64_x86_64-simulator].freeze
-
 # The framework binary of each iOS slice of an xcframework: { slice => path }. (Meta's also
 # carry Mac Catalyst, tvOS and visionOS slices, which iOS apps never use.)
 def slices(xcframework)
@@ -93,8 +91,8 @@ xcframeworks.each do |name, path|
   end
 end
 
-# 4. Resources: each JS bundle sits in the framework that loads it; every framework we build
-#    carries a privacy manifest (React Native only aggregates them into apps).
+# 4. Resources: each JS bundle sits in the framework that loads it; every framework we build, and
+#    each one in `privacy_apis`, has a privacy manifest at its root, where Apple reads it.
 {
   'Hyperswitch' => 'hyperswitch.bundle',
   'HyperswitchPaymentMethods' => 'hyperswitch-payment-methods.bundle',
@@ -105,7 +103,7 @@ end
     fail!("#{framework} (#{slice}) lacks #{resource}") unless File.exist?(File.join(File.dirname(binary), resource))
   end
 end
-ours.each do |framework|
+(ours + privacy_apis.keys).each do |framework|
   slices(xcframeworks.fetch(framework)).each do |slice, binary|
     fail!("#{framework} (#{slice}) lacks PrivacyInfo.xcprivacy") unless File.exist?(File.join(File.dirname(binary), 'PrivacyInfo.xcprivacy'))
   end
@@ -119,8 +117,8 @@ if sentry && File.read(sentry) != File.read(copied)
   fail!("hyperswitchSDK/Plugins/Sentry/PrivacyInfo.xcprivacy differs from #{sentry}; copy it over")
 end
 
-# 5. A third-party xcframework that comes signed (Meta's React and ReactNativeDependencies)
-#    still verifies: it was copied byte for byte. Allowlisted ones had theirs removed.
+# 5. A third-party xcframework that keeps a signature still verifies, so nothing staged broke it.
+#    Allowlisted ones had theirs removed.
 (xcframeworks.keys - ours).each do |name|
   next unless File.directory?(File.join(xcframeworks[name], '_CodeSignature'))
 

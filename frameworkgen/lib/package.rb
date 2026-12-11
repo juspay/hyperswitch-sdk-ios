@@ -1,5 +1,5 @@
-# Zips every staged xcframework into build/dist with its SPM checksum (SHA-256 of the zip), and
-# writes build/dist/artifacts.json. Marks build/artifacts complete, which switches Package.swift
+# Zips every xcframework the products in products.yml ship into build/dist, each with its SPM
+# checksum (SHA-256 of the zip), and writes build/dist/artifacts.json. Marks build/artifacts complete, which switches Package.swift
 # to these local artifacts (see Package.swift).
 require 'digest'
 require_relative 'frameworkgen'
@@ -9,49 +9,31 @@ FileUtils.rm_rf(DIST)
 FileUtils.mkdir_p(DIST)
 FileUtils.rm_f(File.join(ARTIFACTS, '.local'))
 
-artifacts = Dir.glob(File.join(ARTIFACTS, '*.xcframework')).sort.to_h do |xcframework|
-  name = File.basename(xcframework, '.xcframework')
+shipped =products.keys.flat_map { |product| product_contents(product) }.uniq - package_targets.keys
+artifacts = shipped.sort.to_h do |name|
+  xcframework = File.join(ARTIFACTS, "#{name}.xcframework")
   zip = File.join(DIST, "#{name}.xcframework.zip")
   run!('ditto', '-c', '-k', '--keepParent', xcframework, zip)
-  [name, { 'checksum' => Digest::SHA256.file(zip).hexdigest, 'bytes' => File.size(zip) }]
+  [name, { 'checksum' => Digest::SHA256.file(zip).hexdigest }]
+end
+
+# The commit a checkout is at, with -dirty when it has uncommitted changes outside [excluded].
+def source(dir, *excluded)
+  sha = capture!('git', '-C', dir, 'rev-parse', 'HEAD').strip
+  changes = capture!('git', '-C', dir, 'status', '--porcelain', '--ignore-submodules=all', '--', '.', *excluded.map { |path| ":!#{path}" })
+  changes.strip.empty? ? sha : "#{sha}-dirty"
 end
 
 react_native = JSON.parse(File.read(File.join(IOS, '../node_modules/react-native/package.json'))).fetch('version')
 File.write(File.join(DIST, 'artifacts.json'), JSON.pretty_generate(
   'version' => sdk_version,
   'reactNative' => react_native,
+  'xcode' => capture!('xcodebuild', '-version').lines.first.strip,
+  # What the artifacts were built from. Package.swift does not count: render rewrites it next.
+  'sources' => {
+    'hyperswitch-sdk-ios' => source(IOS, 'Package.swift'),
+    'hyperswitch-client-core' => source(File.dirname(IOS)),
+  },
   'artifacts' => artifacts,
 ) + "\n")
 File.write(File.join(ARTIFACTS, '.local'), "Complete artifacts of #{sdk_version}; Package.swift uses them instead of the release.\n")
-
-# What a product puts in an app on its own: the device binaries and resources of everything it
-# ships (Xcode leaves out headers and modules when it embeds a framework; dSYMs stay out), and
-# the zips a merchant downloads. Products used together share the frameworks they have in common
-# (HyperswitchShared, HyperswitchReactNative, React Native).
-def app_bytes(name)
-  Dir.glob(File.join(ARTIFACTS, "#{name}.xcframework/ios-arm64/*.framework/**/*"))
-     .reject { |file| file.match?(%r{\.framework/(Headers|PrivateHeaders|Modules)/}) }
-     .sum { |file| File.file?(file) ? File.size(file) : 0 }
-end
-mb = ->(bytes) { format('%.1f MB', bytes / 1_048_576.0) }
-product_rows = products.keys.map do |product|
-  contents = product_contents(product)
-  "| #{product} | #{mb.(contents.sum { |name| app_bytes(name) })} | #{mb.(contents.sum { |name| artifacts.fetch(name)['bytes'] })} |"
-end
-artifact_rows = artifacts.map do |name, info|
-  "| #{name} | #{mb.(app_bytes(name))} | #{mb.(info['bytes'])} |"
-end
-File.write(File.join(DIST, 'size-report.md'), <<~MD)
-  # Hyperswitch #{sdk_version} (React Native #{react_native})
-
-  Size on device (arm64, uncompressed) and download size (zipped xcframeworks).
-
-  | Product, alone in an app | In the app | Download |
-  |---|---|---|
-  #{product_rows.join("\n")}
-
-  | xcframework | In the app | Download |
-  |---|---|---|
-  #{artifact_rows.join("\n")}
-MD
-puts File.read(File.join(DIST, 'size-report.md'))

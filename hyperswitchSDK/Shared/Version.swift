@@ -8,5 +8,5 @@
 import Foundation
 
 public struct SDKVersion {
-    public static let current = "0.5.6"
+    public static let current = "1.0.0"
 }
