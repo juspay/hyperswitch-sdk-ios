@@ -94,9 +94,9 @@ end
 # 4. Resources: each JS bundle sits in the framework that loads it; every framework we build, and
 #    each one in `privacy_apis`, has a privacy manifest at its root, where Apple reads it.
 {
-  'Hyperswitch' => 'hyperswitch.bundle',
-  'HyperswitchPaymentMethods' => 'hyperswitch-payment-methods.bundle',
-  'HyperswitchPaymentMethodManagement' => 'hyperswitch-payment-method-management.bundle',
+  'Hyperswitch' => 'hyperswitch.payments.bundle',
+  'HyperswitchPaymentMethods' => 'hyperswitch.pm.bundle',
+  'HyperswitchPaymentMethodManagement' => 'hyperswitch.pmm.bundle',
   'HyperswitchAirbornePlugin' => 'HyperOTA.plist',
 }.each do |framework, resource|
   slices(xcframeworks.fetch(framework)).each do |slice, binary|
