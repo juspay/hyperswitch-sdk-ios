@@ -68,6 +68,8 @@ final internal class HeadlessWebView: NSObject, WKNavigationDelegate, WKUIDelega
             window.addSubview(webView)
         }
 
+        // `url` is the backend's `next_action.ddc_data.iframe_url`, not user input; it must be https and is HTML-escaped.
+        // Results from other origins are rejected, and success is only reported after re-fetching the payment from the backend.
         let baseHtml = """
                 <html><body>
                 <iframe id="ddc-frame" src="\(WebViewSecurity.htmlAttribute(baseURL.absoluteString))" style="display:none;width:1px;height:1px;"></iframe>
