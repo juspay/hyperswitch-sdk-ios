@@ -56,14 +56,6 @@ RCT_EXPORT_MODULE()
   return [_surfacePresenter surfaceForRootTag:rootTag.intValue];
 }
 
-- (void)emitCommand:(NSDictionary<NSString *, id> *)payload
-{
-  if (!_eventEmitterCallback) {
-    return;
-  }
-  [self emitOnCommand:payload];
-}
-
 #pragma mark - NativeHyperPaymentMethodsSpec
 
 - (void)emitFieldEvent:(NSInteger)rootTag eventName:(NSString *)eventName payload:(NSDictionary *)payload

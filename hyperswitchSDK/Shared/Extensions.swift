@@ -8,10 +8,10 @@
 import Foundation
 import UIKit
 
-internal extension UIColor {
+extension UIColor {
     /// Returns the hex string (#RRGGBB or #RRGGBBAA if alpha < 1) for the color,
     /// optionally resolved for a specific interface style.
-    func hex(for style: UIUserInterfaceStyle? = nil) -> String? {
+    package func hex(for style: UIUserInterfaceStyle? = nil) -> String? {
         let color = style.map { resolvedColor(with: UITraitCollection(userInterfaceStyle: $0)) } ?? self
 
         guard
