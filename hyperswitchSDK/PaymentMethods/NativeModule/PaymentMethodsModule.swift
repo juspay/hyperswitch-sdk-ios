@@ -10,10 +10,10 @@ import HyperswitchReactNative
 import HyperswitchShared
 internal import React
 
-/// The contract with the Payment Methods bundle. Mirrors `hosted/protocol.ts` in
-/// hyperswitch-client-core; the two are told apart from a mismatch by `version`.
+/// The contract with the Payment Methods bundle (`hosted/protocol.ts`). A form or a field is
+/// named by its root tag, and a request is a change to its props that names a new `attempt`.
 internal enum PaymentMethodsProtocol {
-    static let version = 1
+    static let version = 2
 
     static let formComponent = "HyperPaymentMethodsForm"
     static let fieldComponent = "HyperPaymentMethodsField"
@@ -34,11 +34,11 @@ internal enum PaymentMethodsProtocol {
         static let ready = "PM_FORM_READY"
         static let change = "PM_FORM_CHANGE"
         static let error = "PM_FORM_ERROR"
-        static let commandResult = "PM_COMMAND_RESULT"
+        static let tokenizeResult = "PM_TOKENIZE_RESULT"
     }
 }
 
-/// The native owner of a Payment Methods root: what the bundle says about that root lands here.
+/// Receives what the bundle says about a Payment Methods root.
 internal protocol PaymentMethodsEventTarget: AnyObject {
     func paymentMethodsEvent(_ name: String, payload: [String: Any])
 }
@@ -47,8 +47,6 @@ internal protocol PaymentMethodsEventTarget: AnyObject {
 internal protocol PaymentMethodsModuleShim: NSObjectProtocol {
     @objc(attachImpl:)
     func attach(impl: PaymentMethodsModuleImpl)
-    @objc(emitCommand:)
-    func emitCommand(_ payload: [String: Any])
     @objc(surfaceForRootTag:)
     func surface(forRootTag rootTag: NSNumber) -> AnyObject?
 }
@@ -63,12 +61,6 @@ internal final class PaymentMethodsModuleImpl: NSObject {
         onMain { self.shim = shim }
     }
 
-    /// Reaches the bundle only once it has subscribed, which it does as it loads. A form
-    /// therefore holds its commands until its own root has been heard from.
-    internal func send(command: [String: Any]) {
-        onMain { self.shim?.emitCommand(command) }
-    }
-
     @objc(emitFieldEvent:eventName:payload:)
     internal func emitFieldEvent(_ rootTag: NSNumber, _ eventName: String, _ payload: NSDictionary) {
         deliver(rootTag, eventName, payload)
@@ -79,8 +71,7 @@ internal final class PaymentMethodsModuleImpl: NSObject {
         deliver(rootTag, eventName, payload)
     }
 
-    /// A root tag names its surface and the surface carries its owner, so an event finds
-    /// its form or field without anything here keeping track of them.
+    /// Finds the event's form or field through its surface's owner.
     private func deliver(_ rootTag: NSNumber, _ eventName: String, _ payload: NSDictionary) {
         let map = (payload as? [String: Any]) ?? [:]
         onMain {

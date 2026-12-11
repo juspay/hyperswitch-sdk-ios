@@ -9,12 +9,26 @@ import Foundation
 import HyperswitchShared
 
 public struct PaymentMethodSessionConfiguration {
-    internal let sdkAuthorization: String
 
-    /// [sdkAuthorization] comes from your server's payment method session.
-    public init(sdkAuthorization: String) {
-        self.sdkAuthorization = sdkAuthorization
+    public init(
+        vaultDetails: VaultDetails,
+        appearance: CardForm.Appearance = CardForm.Appearance(),
+        locale: String? = nil
+    ) {
+        self.vaultDetails = vaultDetails
+        self.appearance = appearance
+        self.locale = locale
     }
+
+    /// The vault that stores the card, from the `vault_details` of your server's payment method session
+    public var vaultDetails: VaultDetails
+
+    /// Describes the appearance of the fields of every form of this session. A form's own
+    /// appearance overrides it.
+    public var appearance: CardForm.Appearance
+
+    /// Locale override for field labels and error messages (e.g. "en", "fr").
+    public var locale: String?
 }
 
 /// A payment method session: the place card forms come from.
