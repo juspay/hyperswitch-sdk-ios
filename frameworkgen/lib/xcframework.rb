@@ -1,5 +1,4 @@
 # One xcframework per framework in products.yml, from the device and simulator archives.
-# `-archive … -framework …` also packs each slice's dSYM.
 require_relative 'frameworkgen'
 include FrameworkGen
 
@@ -10,7 +9,7 @@ frameworks.each do |framework|
   PLATFORMS.each_key do |sdk|
     archive = File.join(ARCHIVES, "#{sdk}.xcarchive")
     abort "#{archive} is missing: run archive first" unless File.directory?(archive)
-    command += ['-archive', archive, '-framework', "#{framework}.framework"]
+    command += ['-framework', File.join(archive, 'Products/Library/Frameworks', "#{framework}.framework")]
   end
   command += ['-output', File.join(ARTIFACTS, "#{framework}.xcframework")]
   run!(*command)

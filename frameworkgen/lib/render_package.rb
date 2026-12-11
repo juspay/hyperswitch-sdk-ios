@@ -12,8 +12,8 @@ artifacts = JSON.parse(File.read(dist))
 binaries = artifacts.fetch('artifacts')
 # A product lists every binary it ships (SPM binary targets cannot depend on each other).
 product_targets = products.keys.to_h do |product|
-  targets = product_contents(product)
-  missing = targets - binaries.keys
+  targets = product_contents(product).map { |name| package_targets.fetch(name, name) }
+  missing = targets - binaries.keys - package_targets.values
   abort "product #{product} needs #{missing.join(', ')}, which build/dist lacks" unless missing.empty?
   [product, targets]
 end

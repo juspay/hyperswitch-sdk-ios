@@ -107,8 +107,6 @@ targets:
         excludes: ["Resources/**"]
       - path: hyperswitchSDK/Core/Resources/hyperswitch.bundle
         buildPhase: resources
-      - path: hyperswitchSDK/PrivacyInfo.xcprivacy
-        buildPhase: resources
 
   HyperswitchPaymentMethods:
     templates: [ReactNativeSDK]
@@ -118,8 +116,6 @@ targets:
         excludes: ["Resources/**"]
       - path: hyperswitchSDK/PaymentMethods/Resources/hyperswitch-payment-methods.bundle
         buildPhase: resources
-      - path: hyperswitchSDK/PrivacyInfo.xcprivacy
-        buildPhase: resources
 
   HyperswitchPaymentMethodManagement:
     templates: [ReactNativeSDK]
@@ -128,8 +124,6 @@ targets:
         headerVisibility: project
         excludes: ["Resources/**"]
       - path: hyperswitchSDK/PaymentMethodManagement/Resources/hyperswitch-payment-method-management.bundle
-        buildPhase: resources
-      - path: hyperswitchSDK/PrivacyInfo.xcprivacy
         buildPhase: resources
 
   HyperswitchScanCardPlugin:
@@ -149,17 +143,11 @@ targets:
 
   HyperswitchAirbornePlugin:
     templates: [SharedFramework]
-    sources:
-      - path: hyperswitchSDK/Plugins/Airborne
-      - path: hyperswitchSDK/PrivacyInfo.xcprivacy
-        buildPhase: resources
+    sources: [hyperswitchSDK/Plugins/Airborne]
 
   HyperswitchLite:
     templates: [SharedFramework]
-    sources:
-      - path: hyperswitchSDK/CoreLite
-      - path: hyperswitchSDK/PrivacyInfo.xcprivacy
-        buildPhase: resources
+    sources: [hyperswitchSDK/CoreLite]
 
   HyperswitchLiteScanCard:
     templates: [SharedFramework]
@@ -177,10 +165,7 @@ targets:
 
   HyperswitchAuthentication:
     templates: [SharedFramework]
-    sources:
-      - path: hyperswitchSDK/AuthenticationModule
-      - path: hyperswitchSDK/PrivacyInfo.xcprivacy
-        buildPhase: resources
+    sources: [hyperswitchSDK/AuthenticationModule]
 
   HyperswitchAuthenticationNetcetera3DS:
     templates: [SharedFramework]
