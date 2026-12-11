@@ -37,6 +37,18 @@ package enum WebViewSecurity {
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
     }
+
+    package static func isSameDocument(_ url: URL?, _ other: URL?) -> Bool {
+        guard let url = url.flatMap(withoutFragment), let other = other.flatMap(withoutFragment) else { return false }
+        return url == other
+    }
+
+    private static func withoutFragment(_ url: URL) -> String? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return nil }
+        components.fragment = nil
+        if components.path.isEmpty { components.path = "/" }
+        return components.string
+    }
 }
 
 extension WKFrameInfo {
