@@ -84,11 +84,10 @@ internal class WebViewController: UIViewController {
         do {
             let jsonData = try JSONSerialization.data(withJSONObject: props as Any)
             if let jsonString = String(data: jsonData, encoding: .utf8) {
-                let escapedJsonString = jsonString.replacingOccurrences(of: "\\", with: "\\\\")
-                    .replacingOccurrences(of: "\"", with: "\\\"")
-                    .replacingOccurrences(of: "\n", with: "\\n")
+                let message = WebViewSecurity.javaScriptString(jsonString)
+                let targetOrigin = WebViewSecurity.javaScriptString(baseUrl?.absoluteString ?? "")
 
-                let jsCode = "window.postMessage(\"\(escapedJsonString)\", '*');"
+                let jsCode = "window.postMessage(\(message), \(targetOrigin));"
                 webView.evaluateJavaScript(jsCode) { (result, error) in
                     if let error = error {
                         print("Error sending message: \(error)")

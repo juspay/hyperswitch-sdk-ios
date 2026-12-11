@@ -323,6 +323,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
         if navigationAction.targetFrame == nil {
             logger(type: "DEBUG", eventName: .createNewWebViewInit, category: .USER_EVENT, value: "")
 
+            let popupContentController = WKUserContentController()
+            configuration.userContentController.userScripts.forEach(popupContentController.addUserScript)
+            configuration.userContentController = popupContentController
+
             self.popupWebView = WKWebView(frame: .zero, configuration: configuration)
             self.popupWebViewController = UIViewController()
 
@@ -357,6 +361,20 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
             return popupWebView
         }
         return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        let isSessionWebView = webView === self.webView || webView === dctpWebView
+        guard isSessionWebView, navigationAction.targetFrame?.isMainFrame == true else {
+            decisionHandler(.allow)
+            return
+        }
+        let staysOnPage = WebViewSecurity.isSameDocument(navigationAction.request.url, URL(string: baseUrl))
+        decisionHandler(staysOnPage ? .allow : .cancel)
     }
 
     func webView(
@@ -1431,7 +1449,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
 extension ClickToPaySessionImpl: WKScriptMessageHandler {
     internal func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
 
-        guard message.name == "HSInterface" else {
+        guard message.name == "HSInterface",
+            let source = message.webView, source === webView || source === dctpWebView,
+            let pageURL = URL(string: baseUrl), message.frameInfo.isMainFrame(atOriginOf: pageURL)
+        else {
             return
         }
 
