@@ -74,6 +74,12 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
             .build()
         LogManager.addLog(log)
     }
+    /// `value` as a JavaScript string literal. Every value written into the page's script goes through this,
+    /// so nothing in it can end the literal and run as code.
+    private func js(_ value: String) -> String {
+        WebViewSecurity.javaScriptString(value)
+    }
+
     // MUST be called from outside `pendingRequestsQueue`
     private func checkSessionClosed() throws {
         try pendingRequestsQueue.sync {
@@ -255,8 +261,8 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
     }
 
     private func initHtml(requestId: String) -> String {
-        let backendUrlParam = customBackendUrl.map { "customBackendUrl: \"\($0)\"," } ?? ""
-        let logUrlParam = customLogUrl.map { "customLogUrl: \"\($0)\"," } ?? ""
+        let backendUrlParam = customBackendUrl.map { "customBackendUrl: \(js($0))," } ?? ""
+        let logUrlParam = customLogUrl.map { "customLogUrl: \(js($0))," } ?? ""
 
         return """
                 <!DOCTYPE html>
@@ -282,7 +288,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                                   return;
                               }
 
-                              window.hyperInstance = Hyper.init("\(publishableKey)", {
+                              window.hyperInstance = Hyper.init(\(js(publishableKey)), {
                                   \(backendUrlParam)
                                   \(logUrlParam)
                               });
@@ -416,10 +422,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                     (async function() {
                         try {
                             const authenticationSession = window.hyperInstance.initAuthenticationSession({
-                                  clientSecret: "\(clientSecret)",
-                                  profileId: "\(profileId)",
-                                  authenticationId: "\(authenticationId)",
-                                  merchantId: "\(merchantId)",
+                                  clientSecret: \(js(clientSecret)),
+                                  profileId: \(js(profileId)),
+                                  authenticationId: \(js(authenticationId)),
+                                  merchantId: \(js(merchantId)),
                             });
 
                             window.ClickToPaySession = await authenticationSession.initClickToPaySession({
@@ -517,10 +523,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                     (async function() {
                         try {
                             const authenticationSession = window.hyperInstance.initAuthenticationSession({
-                                    clientSecret: "\(clientSecret)",
-                                    profileId: "\(profileId)",
-                                    authenticationId: "\(authenticationId)",
-                                    merchantId: "\(merchantId)",
+                                    clientSecret: \(js(clientSecret)),
+                                    profileId: \(js(profileId)),
+                                    authenticationId: \(js(authenticationId)),
+                                    merchantId: \(js(merchantId)),
                                 });
                             window.DCTPSession = await authenticationSession.initClickToPayDCTPSession({
                                 token: \(token)
@@ -613,10 +619,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                     (async function() {
                         try {
                             const authenticationSession = window.hyperInstance.initAuthenticationSession({
-                                  clientSecret: "\(clientSecret)",
-                                  profileId: "\(profileId)",
-                                  authenticationId: "\(authenticationId)",
-                                  merchantId: "\(merchantId)",
+                                  clientSecret: \(js(clientSecret)),
+                                  profileId: \(js(profileId)),
+                                  authenticationId: \(js(authenticationId)),
+                                  merchantId: \(js(merchantId)),
                             });
 
                             window.ClickToPaySession = await authenticationSession.getActiveClickToPaySession();
@@ -682,7 +688,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                 self?.pendingRequests[requestId] = continuation
             }
 
-            let emailParam = request.email.map { "email: \"\($0)\"" } ?? ""
+            let emailParam = request.email.map { "email: \(js($0))" } ?? ""
 
             let jsCode = """
                                (async function() {
@@ -946,7 +952,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                 (async function() {
                                     try {
                                         const cards = await window.ClickToPaySession.validateCustomerAuthentication({
-                                            value: "\(otpValue)"
+                                            value: \(js(otpValue))
                                         });
                                         window.webkit.messageHandlers.HSInterface.postMessage(JSON.stringify({
                                             requestId: "\(requestId)",
@@ -1123,7 +1129,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                  (async function() {
                                     try {
                                         const checkoutResponse = await window.ClickToPaySession.checkoutWithCard({
-                                            srcDigitalCardId: "\(request.srcDigitalCardId)",
+                                            srcDigitalCardId: \(js(request.srcDigitalCardId)),
                                             rememberMe: \(request.rememberMe ?? false)
                                         });
                                         window.webkit.messageHandlers.HSInterface.postMessage(JSON.stringify({

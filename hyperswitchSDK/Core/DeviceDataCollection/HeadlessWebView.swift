@@ -19,6 +19,7 @@ final internal class HeadlessWebView: NSObject, WKNavigationDelegate, WKUIDelega
     private var timeoutWorkItem: DispatchWorkItem?
     private var selfRetain: HeadlessWebView?
     private var callbackInvoked = false
+    private var baseURL: URL?
 
     init(url: String, timeoutMs: NSNumber, callback: @escaping RCTResponseSenderBlock) {
         self.url = url
@@ -51,10 +52,14 @@ final internal class HeadlessWebView: NSObject, WKNavigationDelegate, WKUIDelega
         webView?.navigationDelegate = self
         webView?.uiDelegate = self
 
-        guard let baseURL = URL(string: url) else {
+        guard let baseURL = URL(string: url),
+            baseURL.scheme?.lowercased() == "https",
+            baseURL.host?.isEmpty == false
+        else {
             invokeCallback("")
             return
         }
+        self.baseURL = baseURL
         guard let window = keyWindow() else {
             invokeCallback("")
             return
@@ -65,9 +70,11 @@ final internal class HeadlessWebView: NSObject, WKNavigationDelegate, WKUIDelega
 
         let baseHtml = """
                 <html><body>
-                <iframe src="\(url)" style="display:none;width:1px;height:1px;"></iframe>
+                <iframe id="ddc-frame" src="\(WebViewSecurity.htmlAttribute(baseURL.absoluteString))" style="display:none;width:1px;height:1px;"></iframe>
                 <script>
+                var ddcFrame = document.getElementById('ddc-frame');
                 window.addEventListener('message', function(event) {
+                  if (event.source !== ddcFrame.contentWindow || event.origin !== window.location.origin) return;
                   var str = typeof event.data === 'string' ? event.data : JSON.stringify(event.data);
                   try { window.webkit.messageHandlers.HSInterfaceDDC.postMessage(str); } catch(e) {}
                 });
@@ -105,6 +112,8 @@ final internal class HeadlessWebView: NSObject, WKNavigationDelegate, WKUIDelega
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "HSInterfaceDDC",
+            let baseURL = baseURL,
+            message.frameInfo.isMainFrame(atOriginOf: baseURL),
             let body = message.body as? String
         else { return }
         invokeCallback(body)
