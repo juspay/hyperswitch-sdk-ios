@@ -300,10 +300,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                           }
                       }
                     </script>
-                    <script src="\(visaDirectUrl)"></script>
-                    <script src="\(masterCardDirectUrl)"></script>
+                    <script src="\(WebViewSecurity.htmlAttribute(visaDirectUrl))"></script>
+                    <script src="\(WebViewSecurity.htmlAttribute(masterCardDirectUrl))"></script>
                     <script
-                      src="\(hyperLoaderUrl)"
+                      src="\(WebViewSecurity.htmlAttribute(hyperLoaderUrl))"
                       onload="initHyper()"
                       onerror="handleScriptError()"
                       async="true"
@@ -547,7 +547,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                                     merchantId: \(js(merchantId)),
                                 });
                             window.DCTPSession = await authenticationSession.initClickToPayDCTPSession({
-                                token: \(token)
+                                token: JSON.parse(\(js(token)))
                             });
 
                             const data = window.DCTPSession && window.DCTPSession.error
