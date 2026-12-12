@@ -14,7 +14,6 @@ internal final class PaymentMethodManagementSheet: PaymentMethodManagementEventT
 
     private let host: PaymentMethodManagementHost
     private let props: [String: Any]
-    internal var paymentEventListener: PaymentEventListener?
     private let completion: (PaymentResult) -> Void
 
     private var rootView: UIView?
@@ -28,12 +27,10 @@ internal final class PaymentMethodManagementSheet: PaymentMethodManagementEventT
     internal init(
         host: PaymentMethodManagementHost,
         props: [String: Any],
-        paymentEventListener: PaymentEventListener?,
         completion: @escaping (PaymentResult) -> Void
     ) {
         self.host = host
         self.props = props
-        self.paymentEventListener = paymentEventListener
         self.completion = completion
     }
 
@@ -67,9 +64,5 @@ internal final class PaymentMethodManagementSheet: PaymentMethodManagementEventT
     /// Non-terminal results belong to embedded widgets; a sheet exits or it does not.
     internal func pmmNonTerminalResult(_ result: PaymentResult) {}
 
-    internal func pmmPaymentEvent(type: String, payload: [String: Any]) {
-        guard let listener = paymentEventListener else { return }
-        let event = PaymentEvent(type: type, payload: payload)
-        listener.onPaymentEvent(event)
-    }
+    internal func pmmPaymentEvent(type: String, payload: [String: Any]) {}
 }

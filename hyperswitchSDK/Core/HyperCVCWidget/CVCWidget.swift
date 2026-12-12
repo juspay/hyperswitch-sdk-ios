@@ -19,43 +19,26 @@ public class CVCWidget: UIControl {
     private var initialProperties: [String: Any] = [:]
     private var confirmSequence = 0
     private var cvcCallback: ((PaymentExitPayload) -> Void)?
-    private var subscribedEventNames: [String]?
     /// Stateless: one React root on the shared host, no session until confirm hands credentials over.
     private var reactManager: RNViewManager { RNViewManager.shared }
 
-    internal var paymentEventListener: PaymentEventListener?
+    private let events = PaymentEventHub()
 
     public init(
-        configuration: PaymentSheet.Configuration? = nil,
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil
+        configuration: PaymentSheet.Configuration? = nil
     ) {
         self.configuration = configuration
         self.configurationDict = nil
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let (subscription, listener) = builder.build()
-            self.paymentEventListener = listener
-            self.subscribedEventNames = subscription.subscribedEventStrings()
-        }
         super.init(frame: .zero)
         commonInit()
     }
 
     //MARK: pass through
     public init(
-        configurationDict: [String: Any]?,
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil
+        configurationDict: [String: Any]?
     ) {
         self.configuration = nil
         self.configurationDict = configurationDict
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let (subscription, listener) = builder.build()
-            self.paymentEventListener = listener
-            self.subscribedEventNames = subscription.subscribedEventStrings()
-        }
         super.init(frame: .zero)
         commonInit()
     }
@@ -64,13 +47,33 @@ public class CVCWidget: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Receives every event listed in `configuration.subscriptionEvents`; pattern-match on `event.payload` for typed fields.
+    /// Can be set at any time; events emitted before it is set are dropped.
+    public func onChange(_ handler: @escaping (PaymentEvent) -> Void) {
+        events.onChange = handler
+    }
+
+    /// Fires once the widget has finished loading (payment methods fetched); no subscription needed.
+    /// Set after that, it is called at once.
+    public func onReady(_ handler: @escaping () -> Void) {
+        events.onReady = handler
+    }
+
+    /// Fires when focus enters the widget (moving between its fields does not re-fire); no subscription needed.
+    public func onFocus(_ handler: @escaping () -> Void) {
+        events.onFocus = handler
+    }
+
+    /// Fires when focus leaves the widget entirely (moving between its fields does not fire); no subscription needed.
+    public func onBlur(_ handler: @escaping () -> Void) {
+        events.onBlur = handler
+    }
+
     private func commonInit() {
 
         let sdkParams = SDKParams.getSDKParams()
 
-        var nativeConfig = try? configuration?.toDictionary()
-        nativeConfig?["subscribedEvents"] = self.subscribedEventNames
-        configurationDict?["subscribedEvents"] = self.subscribedEventNames
+        let nativeConfig = try? configuration?.toDictionary()
 
         let props: [String: Any] = [
             "type": "cvcWidget",
@@ -146,14 +149,10 @@ public class CVCWidget: UIControl {
         initialProperties["props"] = inner
         surface.properties = initialProperties
     }
+}
 
+extension CVCWidget: PaymentEventOwner {
     internal func dispatchPaymentEvent(type: String, payload: [String: Any]) {
-        guard let listener = paymentEventListener else { return }
-        let event = PaymentEvent(type: type, payload: payload)
-        if Thread.isMainThread {
-            listener.onPaymentEvent(event)
-        } else {
-            DispatchQueue.main.async { listener.onPaymentEvent(event) }
-        }
+        events.dispatch(type: type, payload: payload)
     }
 }

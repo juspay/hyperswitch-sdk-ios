@@ -12,10 +12,11 @@ import UIKit
 
 extension PaymentSession {
 
+    /// Presents the sheet. Events listed in `configuration.subscriptionEvents` go to `onChange`.
     public func presentPaymentSheet(
         viewController: UIViewController,
         configuration: PaymentSheet.Configuration? = nil,
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil,
+        onChange: ((PaymentEvent) -> Void)? = nil,
         completion: @escaping (PaymentResult) -> Void
     ) {
         let paymentSheet = PaymentSheet(
@@ -25,13 +26,7 @@ extension PaymentSession {
         )
 
         paymentSheet.sessionTag = sessionTag
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let (subscription, builtListener) = builder.build()
-            paymentSheet.subscribedEvents = subscription.subscribedEventStrings()
-            paymentSheet.paymentEventListener = builtListener
-        }
+        paymentSheet.events.onChange = onChange
         paymentSheet.present(from: viewController, completion: { completion($0.result) })
     }
 
@@ -39,13 +34,13 @@ extension PaymentSession {
     public func presentPaymentSheetWithParams(
         viewController: UIViewController,
         params: [String: Any],
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil,
+        onChange: ((PaymentEvent) -> Void)? = nil,
         completion: @escaping (PaymentResult) -> Void
     ) {
         presentPaymentSheetWithParams(
             viewController: viewController,
             params: params,
-            subscribe: subscribe,
+            onChange: onChange,
             rawCompletion: { completion($0.result) }
         )
     }
@@ -54,7 +49,7 @@ extension PaymentSession {
     internal func presentPaymentSheetWithParams(
         viewController: UIViewController,
         params: [String: Any],
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil,
+        onChange: ((PaymentEvent) -> Void)? = nil,
         rawCompletion: @escaping (PaymentExitPayload) -> Void
     ) {
         let paymentSheet = PaymentSheet(
@@ -63,13 +58,7 @@ extension PaymentSession {
         )
 
         paymentSheet.sessionTag = sessionTag
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let (subscription, builtListener) = builder.build()
-            paymentSheet.subscribedEvents = subscription.subscribedEventStrings()
-            paymentSheet.paymentEventListener = builtListener
-        }
+        paymentSheet.events.onChange = onChange
         paymentSheet.presentWithParams(from: viewController, props: params, completion: rawCompletion)
     }
 

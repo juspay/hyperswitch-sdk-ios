@@ -28,8 +28,7 @@ public class PaymentSheet {
     /// The configuration object that holds the settings for the payment sheet.
     package let configuration: Configuration?
     package var completion: ((PaymentExitPayload) -> Void)?
-    package var subscribedEvents: [String]?
-    package var paymentEventListener: PaymentEventListener?
+    package let events = PaymentEventHub()
     package var shouldProceedWithPaymentCallback: ((PaymentRequestData, @escaping (Bool) -> Void) -> Void)?
 
     /// Identity of the presenting session in JS (its prefetch root tag), if any.

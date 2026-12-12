@@ -23,26 +23,17 @@ public class PaymentWidget: UIControl {
     private var confirmCompletion: ((PaymentExitPayload) -> Void)?
     private var confirmInFlight = false
     private var shouldProceedWithPaymentCallback: ((PaymentRequestData, @escaping (Bool) -> Void) -> Void)?
-    private var subscribedEventNames: [String]?
     private var reactManager: RNViewManager { RNViewManager.shared }
-    internal var paymentEventListener: PaymentEventListener?
+    private let events = PaymentEventHub()
 
     public init(
         paymentSession: PaymentSession,
         configuration: PaymentSheet.Configuration? = nil,
-        completion: @escaping ((PaymentResult) -> Void),
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil
+        completion: @escaping ((PaymentResult) -> Void)
     ) {
         self.paymentSession = paymentSession
         self.configuration = configuration
         self.configurationDict = nil
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let (subscription, listener) = builder.build()
-            self.paymentEventListener = listener
-            self.subscribedEventNames = subscription.subscribedEventStrings()
-        }
         self.initCallback = { completion($0.result) }
         super.init(frame: .zero)
         commonInit()
@@ -51,19 +42,11 @@ public class PaymentWidget: UIControl {
     public init(
         paymentSession: PaymentSession,
         configurationDict: [String: Any]?,
-        completion: @escaping ((PaymentResult) -> Void),
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil
+        completion: @escaping ((PaymentResult) -> Void)
     ) {
         self.paymentSession = paymentSession
         self.configuration = nil
         self.configurationDict = configurationDict
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let (subscription, listener) = builder.build()
-            self.paymentEventListener = listener
-            self.subscribedEventNames = subscription.subscribedEventStrings()
-        }
         self.initCallback = { completion($0.result) }
         super.init(frame: .zero)
         commonInit()
@@ -73,19 +56,11 @@ public class PaymentWidget: UIControl {
     internal init(
         paymentSession: PaymentSession,
         configurationDict: [String: Any]?,
-        rawCompletion: @escaping (PaymentExitPayload) -> Void,
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil
+        rawCompletion: @escaping (PaymentExitPayload) -> Void
     ) {
         self.paymentSession = paymentSession
         self.configuration = nil
         self.configurationDict = configurationDict
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let (subscription, listener) = builder.build()
-            self.paymentEventListener = listener
-            self.subscribedEventNames = subscription.subscribedEventStrings()
-        }
         self.initCallback = rawCompletion
         super.init(frame: .zero)
         commonInit()
@@ -93,6 +68,28 @@ public class PaymentWidget: UIControl {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Receives every event listed in `configuration.subscriptionEvents`; pattern-match on `event.payload` for typed fields.
+    /// Can be set at any time; events emitted before it is set are dropped.
+    public func onChange(_ handler: @escaping (PaymentEvent) -> Void) {
+        events.onChange = handler
+    }
+
+    /// Fires once the widget has finished loading (payment methods fetched); no subscription needed.
+    /// Set after that, it is called at once.
+    public func onReady(_ handler: @escaping () -> Void) {
+        events.onReady = handler
+    }
+
+    /// Fires when focus enters the widget (moving between its fields does not re-fire); no subscription needed.
+    public func onFocus(_ handler: @escaping () -> Void) {
+        events.onFocus = handler
+    }
+
+    /// Fires when focus leaves the widget entirely (moving between its fields does not fire); no subscription needed.
+    public func onBlur(_ handler: @escaping () -> Void) {
+        events.onBlur = handler
     }
 
     public func shouldProceedWithPayment(_ callback: @escaping (PaymentRequestData, @escaping (Bool) -> Void) -> Void) {
@@ -108,9 +105,7 @@ public class PaymentWidget: UIControl {
 
         var nativeConfig = try? configuration?.toDictionary()
         nativeConfig?["hideConfirmButton"] = true  // MARK: replace with `displayPayButton`
-        nativeConfig?["subscribedEvents"] = subscribedEventNames
         configurationDict?["hideConfirmButton"] = true  // MARK: replace with `displayPayButton`
-        configurationDict?["subscribedEvents"] = subscribedEventNames
 
         let props: [String: Any] = [
             "type": "widgetPaymentSheet",
@@ -231,14 +226,10 @@ public class PaymentWidget: UIControl {
     private static func error(_ domain: String, _ message: String) -> NSError {
         .hyperswitch(domain, message)
     }
+}
 
+extension PaymentWidget: PaymentEventOwner {
     internal func dispatchPaymentEvent(type: String, payload: [String: Any]) {
-        guard let listener = paymentEventListener else { return }
-        let event = PaymentEvent(type: type, payload: payload)
-        if Thread.isMainThread {
-            listener.onPaymentEvent(event)
-        } else {
-            DispatchQueue.main.async { listener.onPaymentEvent(event) }
-        }
+        events.dispatch(type: type, payload: payload)
     }
 }
