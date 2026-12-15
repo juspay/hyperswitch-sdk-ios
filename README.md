@@ -1,70 +1,64 @@
 # Hyperswitch iOS SDK
 
-## Usage 
+## Usage
 
-```ruby
-pod 'hyperswitch-sdk-ios'
+Add the package with Swift Package Manager (Xcode: File > Add Package Dependencies…). It needs
+iOS 15.1 or later and Xcode 27.1 or later:
+
+```swift
+.package(url: "https://github.com/juspay/hyperswitch-sdk-ios-spm", from: "1.0.0")
 ```
 
-## Subspecs
+Then add the products your app uses and import the SDK you use: `import Hyperswitch` or
+`import HyperswitchPaymentMethods`.
 
-```ruby
-pod 'hyperswitch-sdk-ios/scancard'
-pod 'hyperswitch-sdk-ios', :subspecs => ['subspec1', 'subspec2']
-```
+| Product | Adds |
+| :-- | :-- |
+| `Hyperswitch` | Payment sheet, widgets, headless payments | 
+| `HyperswitchPaymentMethods` | Card form and card fields for tokenization  |
+| `HyperswitchScanCard` | Card scanning | 
+| `HyperswitchNetcetera3DS` | Netcetera 3DS | 
+| `HyperswitchSentry` | Crashlytics |
+<!-- | `HyperswitchPayPal` | PayPal |  -->
+<!-- | `HyperswitchAirborne` | Over-the-air updates of the SDK's JavaScript | -->
 
-This repository hosts the essential components of the Hyperswitch SDK iOS, it is a submodule repo for [hyperswitch-client-core](https://github.com/juspay/hyperswitch-client-core), in order to complete the setup please clone hyperswitch-client-core and follow the instruction given in the README.
+## License
 
-## Configuring Local Development Environment
+- [Hyperswitch iOS SDK License](LICENSE)
 
-The following table outlines the available configuration variables, their values, and descriptions:
+## Development
 
-| Key                 | Value         | Description                                      |
-| :------------------ | :------------ | :----------------------------------------------- |
-| `HyperswitchSource` | `LocalHosted` | Load the bundle from the Metro server            |
-| `HyperswitchSource` | `LocalBundle` | Load the bundle from a pre-compiled local bundle |
-
-`HyperswitchSource` defaults to `LocalHosted`.
-
-### How to set variables
-
-During local development, you may need to set specific variables to configure the SDK's behavior. You can set these variables using Xcode, command line interface (CLI), or any text editor.
-
-### Xcode
-
-Project > Targets > Info
-Custom iOS Target Properties
-
-### CLI
-
-Alternatively, you can leverage the plutil command to modify the Info.plist file directly from the terminal. For example, to set the HyperswitchSource variable, execute the following command:
+This repository is the `ios` submodule of
+[hyperswitch-client-core](https://github.com/juspay/hyperswitch-client-core), which holds the
+JavaScript. From the client-core checkout (after `yarn install`):
 
 ```shell
-plutil -replace HyperswitchSource -string "LocalBundle" Info.plist
+ios/frameworkgen/build.sh bootstrap   # generates Hyperswitch.xcodeproj, runs pod install and codegen
+open ios/Hyperswitch.xcworkspace
 ```
 
-Info.plist is present in hyperswitch directory.
+The demo app and its App Clip link the SDK frameworks exactly as a merchant app links the released
+ones. [frameworkgen/products.yml](frameworkgen/products.yml) lists the frameworks and products:
 
-### Text Editor
-
-If you prefer a more manual approach, you can open the Info.plist file in a text editor and add or modify the required keys and their corresponding values. For instance:
-
-```
-<key>HyperswitchSource</key>
-<string>LocalHosted</string>
-```
+| Framework | Sources | Builds on |
+| :-- | :-- | :-- |
+| `HyperswitchShared` | `hyperswitchSDK/Shared` | |
+| `HyperswitchReactNative` | `hyperswitchSDK/ReactNative`, React Native, codegen, the packages every SDK's JS uses | Shared |
+| `Hyperswitch` | `hyperswitchSDK/Core` | ReactNative |
+| `HyperswitchPaymentMethods` | `hyperswitchSDK/PaymentMethods` | ReactNative |
+<!-- | `HyperswitchPaymentMethodManagement` | `hyperswitchSDK/PaymentMethodManagement` | ReactNative | -->
+<!-- | `HyperswitchAirbornePlugin` | `hyperswitchSDK/Plugins/Airborne` | Shared | -->
+<!-- | `HyperswitchLite` | `hyperswitchSDK/CoreLite` | Shared | -->
+<!-- | `HyperswitchLiteScanCard` | `hyperswitchSDK/LitePlugins/ScanCard` | Lite | -->
+<!-- | `HyperswitchAuthentication` | `hyperswitchSDK/AuthenticationModule` | Shared | -->
+<!-- | `HyperswitchAuthenticationNetcetera3DS` | `hyperswitchSDK/AuthenticationProviders/Netcetera3DS` | Authentication | -->
+<!-- | `HyperswitchAuthenticationTrident3DS` | `hyperswitchSDK/AuthenticationProviders/Trident3DS` | Authentication | -->
 
 ## Code Formatting
+
 This project uses [swift-format](https://github.com/swiftlang/swift-format) to enforce consistent code style. Before committing, install and run it with:
+
 ```shell
 brew install swift-format
 swift-format format -i -r .
 ```
-
-## Integration
-
-Get started with our iOS [📚 integration guides](https://docs.hyperswitch.io/hyperswitch-cloud/integration-guide/ios)
-
-## Licenses
-
-- [Hyperswitch iOS SDK License](LICENSE)

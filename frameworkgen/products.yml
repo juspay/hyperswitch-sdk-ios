@@ -46,7 +46,7 @@ frameworks:
 
 products:
   Hyperswitch: [Hyperswitch]
-  # HyperswitchPaymentMethods: [HyperswitchPaymentMethods]
+  HyperswitchPaymentMethods: [HyperswitchPaymentMethods]
   # HyperswitchPaymentMethodManagement: [HyperswitchPaymentMethodManagement]
   HyperswitchScanCard: [HyperswitchScanCardPlugin]
   HyperswitchNetcetera3DS: [HyperswitchNetcetera3DSPlugin]
