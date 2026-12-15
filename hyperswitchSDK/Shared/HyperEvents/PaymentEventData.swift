@@ -82,17 +82,18 @@ public enum PaymentEventData: Sendable {
         }
     }
 
-    public struct BillingDetailsChange: Sendable {
-        public let country: String?
-        public let state: String?
-        public let postalCode: String?
+    /// A field the customer has not filled is an empty string.
+    public struct BillingDetailsChange: Sendable, Encodable {
+        public let country: String
+        public let state: String
+        public let postalCode: String
 
         static func from(_ map: [String: Any]) throws -> BillingDetailsChange {
             let reader = PayloadReader(values: map)
             return BillingDetailsChange(
-                country: try reader.nullableString("country"),
-                state: try reader.nullableString("state"),
-                postalCode: try reader.nullableString("postalCode")
+                country: try reader.string("country"),
+                state: try reader.string("state"),
+                postalCode: try reader.string("postalCode")
             )
         }
     }

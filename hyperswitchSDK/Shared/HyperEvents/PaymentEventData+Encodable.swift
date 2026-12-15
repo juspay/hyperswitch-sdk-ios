@@ -1,8 +1,8 @@
 import Foundation
 
-/* Payloads encode in the shape the bundle emits them, for wrapper bridges: a field without a
-   value is `null`, never left out. Payloads whose fields always have a value use the
-   synthesized encoder. */
+/* Payloads encode in the shape the bundle emits them, for wrapper bridges. Card details write a
+   field without a value as `null`, never leaving it out; the other payloads always have every
+   field and use the synthesized encoder. */
 
 // MARK: - PaymentEventData -> its payload
 
@@ -48,20 +48,5 @@ extension PaymentEventData.CardDetailsChange: Encodable {
         try c.encode(isExpiryComplete, forKey: .isExpiryComplete)
         try c.encode(isExpiryValid, forKey: .isExpiryValid)
         try c.encode(isCvcComplete, forKey: .isCvcComplete)
-    }
-}
-
-// MARK: - BillingDetailsChange -> { country, state, postalCode }
-
-extension PaymentEventData.BillingDetailsChange: Encodable {
-    private enum Keys: String, CodingKey {
-        case country, state, postalCode
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Keys.self)
-        try c.encode(country, forKey: .country)
-        try c.encode(state, forKey: .state)
-        try c.encode(postalCode, forKey: .postalCode)
     }
 }
