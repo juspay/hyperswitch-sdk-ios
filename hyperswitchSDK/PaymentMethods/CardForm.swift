@@ -10,23 +10,35 @@ import HyperswitchReactNative
 import HyperswitchShared
 import UIKit
 
-/// One card form. It hands out its fields as views to place anywhere; they are one form
-/// because this object made them, with nothing to link or register. The card lives as long
-/// as this object does: releasing it clears the card. Use from the main thread.
 public final class CardForm {
 
+    /// Configuration for a card form
     public struct Configuration {
-        public var locale: String?
 
-        public init(locale: String? = nil) {
-            self.locale = locale
+        public init(appearance: Appearance = Appearance(), unstyled: Bool? = nil, readyTimeout: TimeInterval? = nil) {
+            self.appearance = appearance
+            self.unstyled = unstyled
+            self.readyTimeout = readyTimeout
         }
+
+        /// Describes the appearance of the fields. A value set here overrides the session's.
+        public var appearance: Appearance
+
+        /// Opts every field out of the default styling. A field's own option wins.
+        public var unstyled: Bool?
+
+        /// How long a `tokenize()` called before the form is ready waits for it, in seconds. Defaults to 10.
+        public var readyTimeout: TimeInterval?
     }
+
+    public enum Status { case initializing, ready, tokenizing, error }
 
     /// The fields can take input and `tokenize()` can run.
     public var onReady: (() -> Void)?
     public var onChange: ((CardFormState) -> Void)?
-    /// The form cannot work: the session was refused, or its vault cannot be shown here.
+
+    /// The form cannot work, or one of its fields could not be shown. A failed field is named by
+    /// `CardFormError.elementType`, and the form keeps running without it.
     public var onError: ((CardFormError) -> Void)?
 
     /// The latest card-free snapshot, or nil before the first field has reported.
@@ -37,7 +49,13 @@ public final class CardForm {
         return false
     }
 
-    internal let formId = UUID().uuidString
+    public var status: Status {
+        switch phase {
+        case .opening: return .initializing
+        case .ready: return tokenizeCompletion == nil ? .ready : .tokenizing
+        case .failed: return .error
+        }
+    }
 
     private enum Phase {
         case opening
@@ -46,12 +64,17 @@ public final class CardForm {
     }
 
     private var phase = Phase.opening
-    /// Commands reach the bundle only once it listens, which the form's first word proves.
-    private var whenSettled: [() -> Void] = []
-    private var pendingTokenize: (id: String, resume: (TokenizeResult) -> Void)?
+    private var initialProperties: [String: Any] = [:]
+    private var tokenizeSequence = 0
+    private var tokenizeCompletion: ((TokenizeResult) -> Void)?
 
-    private let host: PaymentMethodsHost
+    /// What a field of this form starts from when its own option is nil.
+    internal let unstyled: Bool?
+    internal let host: PaymentMethodsHost
     private var surface: HeadlessSurface?
+
+    /// The root tag of the form's surface, which its fields carry.
+    internal var formTag: Int? { surface?.rootTag }
 
     internal init(
         hyperswitchConfiguration: HyperswitchConfiguration,
@@ -60,117 +83,79 @@ public final class CardForm {
         host: PaymentMethodsHost = .shared
     ) {
         self.host = host
+        self.unstyled = configuration.unstyled
 
         var props: [String: Any] = [
             "type": PaymentMethodsProtocol.formType,
             "protocolVersion": PaymentMethodsProtocol.version,
-            "formId": formId,
-            "hyper": hyperswitchConfiguration.paymentMethodsProps,
-            "sdkAuthorization": sessionConfiguration.sdkAuthorization,
+            "hyper": hyperswitchConfiguration.paymentMethodsDictionary(),
+            "appearance": configuration.appearance.toDictionary(over: sessionConfiguration.appearance),
         ]
-        props["locale"] = configuration.locale
+        props["vaultDetails"] = try? sessionConfiguration.vaultDetails.toDictionary()
+        props["locale"] = sessionConfiguration.locale
+        props["readyTimeoutMs"] = configuration.readyTimeout.map { $0 * 1000 }
 
-        /// A root that never joins a window. Stopping it is what ends the form in the bundle.
+        // A root that never joins a window. Stopping it is what ends the form in the bundle.
+        self.initialProperties = ["props": props]
         self.surface = HeadlessSurface(
             host: host,
             moduleName: PaymentMethodsProtocol.formComponent,
-            initialProperties: ["props": props],
+            initialProperties: initialProperties,
             owner: self
         )
     }
 
     deinit {
+        // A released form stops its surface and fails the tokenize still waiting on it.
         let surface = self.surface
-        if Thread.isMainThread {
+        let completion = self.tokenizeCompletion
+        DispatchQueue.main.async {
+            completion?(.failure(.local("form_unavailable", "The card form was released.")))
             surface?.stop()
-        } else {
-            DispatchQueue.main.async { surface?.stop() }
         }
-    }
-
-    // MARK: Fields
-
-    public func cardNumberField(_ options: CardFieldOptions = CardFieldOptions()) -> CardFieldView {
-        CardFieldView(form: self, host: host, elementType: .cardNumber, options: options)
-    }
-
-    public func cardExpiryField(_ options: CardFieldOptions = CardFieldOptions()) -> CardFieldView {
-        CardFieldView(form: self, host: host, elementType: .cardExpiry, options: options)
-    }
-
-    public func cardCvcField(_ options: CardFieldOptions = CardFieldOptions()) -> CardFieldView {
-        CardFieldView(form: self, host: host, elementType: .cardCvc, options: options)
-    }
-
-    public func cardholderNameField(_ options: CardFieldOptions = CardFieldOptions()) -> CardFieldView {
-        CardFieldView(form: self, host: host, elementType: .cardholderName, options: options)
     }
 
     // MARK: Tokenize
 
-    /// Sends the card to the vault and returns its token. Never throws: a card that cannot
-    /// be tokenized is a `.failure`, and the fields show why.
-    public func tokenize() async -> TokenizeResult {
+    /// Sends the card to the vault and returns its token. Never throws: a failure is a
+    /// `.failure`. `providerData` is passed to the vault's tokenize call and must hold only JSON
+    /// values. One tokenize runs at a time; a second fails with `tokenize_in_progress`.
+    public func tokenize(providerData: [String: Any]? = nil) async -> TokenizeResult {
         await withCheckedContinuation { continuation in
-            onMain { self.tokenize { continuation.resume(returning: $0) } }
+            tokenize(providerData: providerData) { continuation.resume(returning: $0) }
         }
     }
 
-    public func tokenize(completion: @escaping (TokenizeResult) -> Void) {
-        onMain {
-            self.whenFormSettles {
-                if case .failed(let message) = self.phase {
-                    completion(.failure(.local("form_unavailable", message)))
-                    return
-                }
-                guard self.pendingTokenize == nil else {
-                    completion(.failure(.local("tokenize_in_progress", "This form is already tokenizing.")))
-                    return
-                }
-                let commandId = UUID().uuidString
-                self.pendingTokenize = (commandId, completion)
-                self.send(["commandId": commandId, "name": "tokenize"])
+    public func tokenize(providerData: [String: Any]? = nil, completion: @escaping (TokenizeResult) -> Void) {
+        onMain { [self] in
+            if case .failed(let message) = phase {
+                completion(.failure(.local("form_unavailable", message)))
+                return
             }
-        }
-    }
-
-    // MARK: Internal
-
-    internal func send(fieldCommand name: String, for elementType: CardElementType) {
-        onMain {
-            self.whenFormSettles {
-                guard case .ready = self.phase else { return }
-                self.send([
-                    "commandId": UUID().uuidString,
-                    "name": name,
-                    "elementType": elementType.rawValue,
-                ])
+            guard tokenizeCompletion == nil else {
+                completion(.failure(.local("tokenize_in_progress", "This form is already tokenizing.")))
+                return
             }
+            if let providerData, !JSONSerialization.isValidJSONObject(providerData) {
+                completion(.failure(.local("invalid_provider_data", "providerData holds a value JSON cannot carry.")))
+                return
+            }
+            tokenizeCompletion = completion
+            tokenizeSequence += 1
+            var request: [String: Any] = ["attempt": tokenizeSequence]
+            request["providerData"] = providerData
+            // Asked before the form is ready, it waits for it in the bundle, up to `readyTimeout`.
+            var inner = initialProperties["props"] as? [String: Any] ?? [:]
+            inner["tokenize"] = request
+            initialProperties["props"] = inner
+            surface?.updateProps(initialProperties)
         }
     }
 
-    private func send(_ command: [String: Any]) {
-        guard let rootTag = surface?.rootTag else { return }
-        var command = command
-        command["rootTag"] = rootTag
-        command["formId"] = formId
-        host.module.send(command: command)
-    }
-
-    private func whenFormSettles(_ work: @escaping () -> Void) {
-        if case .opening = phase {
-            whenSettled.append(work)
-        } else {
-            work()
-        }
-    }
-
-    private func settle(_ next: Phase) {
-        guard case .opening = phase else { return }
-        phase = next
-        let waiting = whenSettled
-        whenSettled = []
-        waiting.forEach { $0() }
+    private func resolveTokenize(_ result: TokenizeResult) {
+        let completion = tokenizeCompletion
+        tokenizeCompletion = nil
+        completion?(result)
     }
 
     private func onMain(_ work: @escaping () -> Void) {
@@ -187,7 +172,8 @@ extension CardForm: PaymentMethodsEventTarget {
     internal func paymentMethodsEvent(_ name: String, payload: [String: Any]) {
         switch name {
         case PaymentMethodsProtocol.FormEvent.ready:
-            settle(.ready)
+            guard case .opening = phase else { return }
+            phase = .ready
             onReady?()
 
         case PaymentMethodsProtocol.FormEvent.change:
@@ -197,36 +183,20 @@ extension CardForm: PaymentMethodsEventTarget {
             onChange?(next)
 
         case PaymentMethodsProtocol.FormEvent.error:
+            // The form has ended in the bundle: stop its root and answer a pending tokenize.
             let message = payload["message"] as? String ?? "The card form could not be shown."
-            settle(.failed(message))
+            phase = .failed(message)
+            surface?.stop()
+            resolveTokenize(.failure(.local("form_unavailable", message)))
             onError?(CardFormError(message: message))
 
-        case PaymentMethodsProtocol.FormEvent.commandResult:
-            guard let pending = pendingTokenize,
-                pending.id == payload["commandId"] as? String
-            else { return }
-            pendingTokenize = nil
-            pending.resume(TokenizeResult(commandResult: payload))
+        case PaymentMethodsProtocol.FormEvent.tokenizeResult:
+            // A result for another attempt is not this tokenize's.
+            guard (payload["attempt"] as? NSNumber)?.intValue == tokenizeSequence else { return }
+            resolveTokenize(TokenizeResult(payload["result"] as? [String: Any] ?? [:]))
 
         default:
             break
         }
-    }
-}
-
-extension HyperswitchConfiguration {
-    /// As the bundle's `HyperswitchConfiguration` spells it.
-    fileprivate var paymentMethodsProps: [String: Any] {
-        var props: [String: Any] = ["publishableKey": publishableKey]
-        props["profileId"] = profileId
-        props["environment"] = environment.map { environment -> String in
-            switch environment {
-            case .production: return "PROD"
-            case .sandbox: return "SANDBOX"
-            case .integ: return "INTEG"
-            }
-        }
-        props["customEndpoints"] = customEndpoints.flatMap { try? $0.toDictionary() }
-        return props
     }
 }

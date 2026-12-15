@@ -18,9 +18,7 @@ COMBOS = {
   'Lite' => %w[HyperswitchLite HyperswitchLiteScanCard],
   'Authentication' => %w[HyperswitchAuthentication HyperswitchAuthenticationNetcetera3DS HyperswitchAuthenticationTrident3DS],
   'All' => products.keys,
-}.freeze
-unknown = COMBOS.values.flatten.uniq - products.keys
-abort "verify combos name products products.yml lacks: #{unknown.join(', ')}" unless unknown.empty?
+}.transform_values { |names| names & products.keys }.reject { |_, names| names.empty? }.freeze
 
 abort 'build/artifacts is not a complete build: run frameworkgen/build.sh all' unless File.exist?(File.join(ARTIFACTS, '.local'))
 selected = ARGV.empty? ? COMBOS.keys : ARGV
@@ -37,11 +35,17 @@ selected.each do |name|
     'platform' => 'iOS',
     'sources' => ['../../frameworkgen/verify/App'],
     'dependencies' => combo_products.map { |product| { 'package' => 'Hyperswitch', 'product' => product } },
-    'info' => { 'path' => "#{app}/Info.plist", 'properties' => { 'UILaunchScreen' => {} } },
+    'info' => { 'path' => "#{app}/Info.plist", 'properties' => {
+      'NSCameraUsageDescription' => 'Scans payment cards.',
+      'UILaunchScreen' => {},
+    } },
     'settings' => { 'base' => {
       'PRODUCT_BUNDLE_IDENTIFIER' => "io.hyperswitch.verify.#{name.downcase}",
       'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => "$(inherited) #{conditions}",
       'GENERATE_INFOPLIST_FILE' => 'YES',
+      'MARKETING_VERSION' => sdk_version,
+      'CURRENT_PROJECT_VERSION' => Time.now.to_i.to_s,
+      'TARGETED_DEVICE_FAMILY' => '1',
     } },
   }
   schemes[app] = { 'build' => { 'targets' => { app => 'all' } } }

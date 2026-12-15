@@ -16,18 +16,18 @@ package enum HostRealm {
     /// The bundle's entry file, as a development server serves it.
     package var entryFile: String {
         switch self {
-        case .payments: return "index"
-        case .paymentMethods: return "index.payment-methods"
-        case .paymentMethodManagement: return "index.payment-method-management"
+        case .payments: return "index.payments"
+        case .paymentMethods: return "index.pm"
+        case .paymentMethodManagement: return "index.pmm"
         }
     }
 
     /// The packaged bundle is `<bundleName>.bundle`.
     package var bundleName: String {
         switch self {
-        case .payments: return "hyperswitch"
-        case .paymentMethods: return "hyperswitch-payment-methods"
-        case .paymentMethodManagement: return "hyperswitch-payment-method-management"
+        case .payments: return "hyperswitch.payments"
+        case .paymentMethods: return "hyperswitch.pm"
+        case .paymentMethodManagement: return "hyperswitch.pmm"
         }
     }
 }

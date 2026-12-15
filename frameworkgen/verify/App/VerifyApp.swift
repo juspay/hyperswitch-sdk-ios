@@ -42,8 +42,10 @@ func useLinkedSDKs(presenter: UIViewController) async {
     session.presentPaymentSheetLite(viewController: presenter, configuration: PaymentSheet.Configuration()) { _ in }
     #endif
     #if VERIFY_PAYMENT_METHODS
-    let form = hyperswitch.initPaymentMethodSession(configuration: PaymentMethodSessionConfiguration(sdkAuthorization: "")).createCardForm()
-    _ = form.cardNumberField()
+    let form = hyperswitch.initPaymentMethodSession(
+        configuration: PaymentMethodSessionConfiguration(vaultDetails: .hyperswitch(sdkAuthorization: ""))
+    ).createCardForm()
+    _ = CardFieldView(form: form, elementType: .cardNumber)
     #endif
     #if VERIFY_PAYMENT_METHOD_MANAGEMENT
     hyperswitch.initPaymentMethodManagement(configuration: PaymentMethodManagementConfiguration(sdkAuthorization: ""))

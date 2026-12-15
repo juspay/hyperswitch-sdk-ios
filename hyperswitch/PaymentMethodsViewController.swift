@@ -14,10 +14,12 @@ final class PaymentMethodsViewController: UIViewController {
     private let backendUrl = URL(string: "http://localhost:5252")!
 
     private var cardForm: CardForm?
+    private var savedToken: String?
 
     private let stack = UIStackView()
     private let statusLabel = UILabel()
     private var tokenizeButton = UIButton(configuration: .filled())
+    private var payButton = UIButton(configuration: .tinted())
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -42,6 +44,10 @@ final class PaymentMethodsViewController: UIViewController {
         tokenizeButton.isEnabled = false
         tokenizeButton.addTarget(self, action: #selector(tokenize), for: .touchUpInside)
 
+        payButton.configuration?.title = "Pay with this token (server)"
+        payButton.isHidden = true
+        payButton.addTarget(self, action: #selector(payWithToken), for: .touchUpInside)
+
         Task { await start() }
     }
 
@@ -59,9 +65,21 @@ final class PaymentMethodsViewController: UIViewController {
                 return
             }
 
-            let hyperswitch = Hyperswitch(configuration: HyperswitchConfiguration(publishableKey: publishableKey))
+            let vault = json["vault"] as? [String: Any]
+            guard let vaultDetails = vaultDetails(vault, sdkAuthorization: sdkAuthorization) else {
+                stack.addArrangedSubview(statusLabel)
+                let type = vault?["type"] as? String ?? "another"
+                statusLabel.text = "This demo runs on the Hyperswitch and VGS vaults; this profile uses \(type)."
+                return
+            }
+
+            // The Payment Methods SDK does not read the environment off the key: it is production unless named.
+            let environment: HyperswitchEnvironment = publishableKey.hasPrefix("pk_snd_") ? .sandbox : .production
+            let hyperswitch = Hyperswitch(
+                configuration: HyperswitchConfiguration(publishableKey: publishableKey, environment: environment)
+            )
             let session = hyperswitch.initPaymentMethodSession(
-                configuration: PaymentMethodSessionConfiguration(sdkAuthorization: sdkAuthorization)
+                configuration: PaymentMethodSessionConfiguration(vaultDetails: vaultDetails)
             )
             show(session.createCardForm())
         } catch {
@@ -70,25 +88,48 @@ final class PaymentMethodsViewController: UIViewController {
         }
     }
 
+    /// The vault the session's profile uses, as the demo server read it from the session.
+    private func vaultDetails(_ vault: [String: Any]?, sdkAuthorization: String) -> VaultDetails? {
+        switch vault?["type"] as? String ?? "hyperswitch" {
+        case "hyperswitch":
+            return .hyperswitch(sdkAuthorization: sdkAuthorization)
+        case "vgs":
+            guard let vaultId = vault?["vaultId"] as? String, !vaultId.isEmpty else { return nil }
+            return .vgs(
+                vaultId: vaultId,
+                environment: vault?["environment"] as? String,
+                routeId: vault?["routeId"] as? String,
+                cname: vault?["cname"] as? String
+            )
+        default:
+            return nil
+        }
+    }
+
     private func show(_ form: CardForm) {
         cardForm = form
 
-        let number = form.cardNumberField(CardFieldOptions(placeholder: "Card number"))
-        let expiry = form.cardExpiryField()
-        let cvc = form.cardCvcField()
+        let number = CardFieldView(
+            form: form,
+            elementType: .cardNumber,
+            options: CardFieldOptions(placeholder: "Card number")
+        )
+        let expiry = CardFieldView(form: form, elementType: .cardExpiry)
+        let cvc = CardFieldView(form: form, elementType: .cardCvc)
 
         let row = UIStackView(arrangedSubviews: [expiry, cvc])
         row.axis = .horizontal
         row.spacing = 12
         row.distribution = .fillEqually
 
-        /// The labels are this screen's own views, between the SDK's fields.
+        // The labels are this screen's own views, between the SDK's fields.
         [
             heading("Card details"),
             number,
             caption("Your card is stored securely."),
             row,
             tokenizeButton,
+            payButton,
             statusLabel,
         ].forEach(stack.addArrangedSubview)
 
@@ -102,14 +143,53 @@ final class PaymentMethodsViewController: UIViewController {
     @objc private func tokenize() {
         guard let form = cardForm else { return }
         tokenizeButton.isEnabled = false
+        // A new save starts over: whatever card was saved before is no longer the one shown.
+        savedToken = nil
+        payButton.isHidden = true
         statusLabel.text = "Tokenizing…"
         Task {
             switch await form.tokenize() {
             case .success(let card):
                 statusLabel.text = "Token: \(card.paymentMethodToken ?? card.tokens.description)"
+                savedToken = card.paymentMethodToken
+                payButton.isHidden = savedToken == nil
+                payButton.isEnabled = savedToken != nil
             case .failure(let error):
                 statusLabel.text = "Failed (\(error.code)): \(error.message)"
                 tokenizeButton.isEnabled = true
+            }
+        }
+    }
+
+    /// Confirms a payment on the merchant's server with the saved card's token. Never retried:
+    /// a lost answer may hide a payment that went through.
+    @objc private func payWithToken() {
+        guard let token = savedToken else { return }
+        savedToken = nil
+        payButton.isEnabled = false
+        statusLabel.text = "Paying with the token on the server…"
+        Task {
+            do {
+                let json = try await NetworkUtility.postData(
+                    to: "/confirm-with-token",
+                    body: ["paymentToken": token],
+                    baseUrl: backendUrl
+                )
+                let outcome = json["status"] as? String ?? ""
+                let paymentId = json["paymentId"] as? String ?? ""
+                if outcome == "succeeded" {
+                    statusLabel.text = "Payment \(paymentId): succeeded"
+                } else {
+                    let error = [json["errorCode"] as? String, json["errorMessage"] as? String, json["error"] as? String]
+                        .compactMap { $0 }
+                        .joined(separator: ": ")
+                    statusLabel.text =
+                        outcome.isEmpty
+                        ? "Payment failed: \(error)"
+                        : "Payment \(paymentId): \(outcome) \(error)"
+                }
+            } catch {
+                statusLabel.text = "No answer from the server: the payment may have gone through. Not retried."
             }
         }
     }

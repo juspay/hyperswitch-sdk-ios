@@ -74,6 +74,12 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
             .build()
         LogManager.addLog(log)
     }
+    /// `value` as a JavaScript string literal. Every value written into the page's script goes through this,
+    /// so nothing in it can end the literal and run as code.
+    private func js(_ value: String) -> String {
+        WebViewSecurity.javaScriptString(value)
+    }
+
     // MUST be called from outside `pendingRequestsQueue`
     private func checkSessionClosed() throws {
         try pendingRequestsQueue.sync {
@@ -255,8 +261,8 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
     }
 
     private func initHtml(requestId: String) -> String {
-        let backendUrlParam = customBackendUrl.map { "customBackendUrl: \"\($0)\"," } ?? ""
-        let logUrlParam = customLogUrl.map { "customLogUrl: \"\($0)\"," } ?? ""
+        let backendUrlParam = customBackendUrl.map { "customBackendUrl: \(js($0))," } ?? ""
+        let logUrlParam = customLogUrl.map { "customLogUrl: \(js($0))," } ?? ""
 
         return """
                 <!DOCTYPE html>
@@ -282,7 +288,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                                   return;
                               }
 
-                              window.hyperInstance = Hyper.init("\(publishableKey)", {
+                              window.hyperInstance = Hyper.init(\(js(publishableKey)), {
                                   \(backendUrlParam)
                                   \(logUrlParam)
                               });
@@ -294,10 +300,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                           }
                       }
                     </script>
-                    <script src="\(visaDirectUrl)"></script>
-                    <script src="\(masterCardDirectUrl)"></script>
+                    <script src="\(WebViewSecurity.htmlAttribute(visaDirectUrl))"></script>
+                    <script src="\(WebViewSecurity.htmlAttribute(masterCardDirectUrl))"></script>
                     <script
-                      src="\(hyperLoaderUrl)"
+                      src="\(WebViewSecurity.htmlAttribute(hyperLoaderUrl))"
                       onload="initHyper()"
                       onerror="handleScriptError()"
                       async="true"
@@ -316,6 +322,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
 
         if navigationAction.targetFrame == nil {
             logger(type: "DEBUG", eventName: .createNewWebViewInit, category: .USER_EVENT, value: "")
+
+            let popupContentController = WKUserContentController()
+            configuration.userContentController.userScripts.forEach(popupContentController.addUserScript)
+            configuration.userContentController = popupContentController
 
             self.popupWebView = WKWebView(frame: .zero, configuration: configuration)
             self.popupWebViewController = UIViewController()
@@ -351,6 +361,20 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
             return popupWebView
         }
         return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        let isSessionWebView = webView === self.webView || webView === dctpWebView
+        guard isSessionWebView, navigationAction.targetFrame?.isMainFrame == true else {
+            decisionHandler(.allow)
+            return
+        }
+        let staysOnPage = WebViewSecurity.isSameDocument(navigationAction.request.url, URL(string: baseUrl))
+        decisionHandler(staysOnPage ? .allow : .cancel)
     }
 
     func webView(
@@ -416,10 +440,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                     (async function() {
                         try {
                             const authenticationSession = window.hyperInstance.initAuthenticationSession({
-                                  clientSecret: "\(clientSecret)",
-                                  profileId: "\(profileId)",
-                                  authenticationId: "\(authenticationId)",
-                                  merchantId: "\(merchantId)",
+                                  clientSecret: \(js(clientSecret)),
+                                  profileId: \(js(profileId)),
+                                  authenticationId: \(js(authenticationId)),
+                                  merchantId: \(js(merchantId)),
                             });
 
                             window.ClickToPaySession = await authenticationSession.initClickToPaySession({
@@ -517,13 +541,13 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                     (async function() {
                         try {
                             const authenticationSession = window.hyperInstance.initAuthenticationSession({
-                                    clientSecret: "\(clientSecret)",
-                                    profileId: "\(profileId)",
-                                    authenticationId: "\(authenticationId)",
-                                    merchantId: "\(merchantId)",
+                                    clientSecret: \(js(clientSecret)),
+                                    profileId: \(js(profileId)),
+                                    authenticationId: \(js(authenticationId)),
+                                    merchantId: \(js(merchantId)),
                                 });
                             window.DCTPSession = await authenticationSession.initClickToPayDCTPSession({
-                                token: \(token)
+                                token: JSON.parse(\(js(token)))
                             });
 
                             const data = window.DCTPSession && window.DCTPSession.error
@@ -613,10 +637,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                     (async function() {
                         try {
                             const authenticationSession = window.hyperInstance.initAuthenticationSession({
-                                  clientSecret: "\(clientSecret)",
-                                  profileId: "\(profileId)",
-                                  authenticationId: "\(authenticationId)",
-                                  merchantId: "\(merchantId)",
+                                  clientSecret: \(js(clientSecret)),
+                                  profileId: \(js(profileId)),
+                                  authenticationId: \(js(authenticationId)),
+                                  merchantId: \(js(merchantId)),
                             });
 
                             window.ClickToPaySession = await authenticationSession.getActiveClickToPaySession();
@@ -682,7 +706,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                 self?.pendingRequests[requestId] = continuation
             }
 
-            let emailParam = request.email.map { "email: \"\($0)\"" } ?? ""
+            let emailParam = request.email.map { "email: \(js($0))" } ?? ""
 
             let jsCode = """
                                (async function() {
@@ -946,7 +970,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                 (async function() {
                                     try {
                                         const cards = await window.ClickToPaySession.validateCustomerAuthentication({
-                                            value: "\(otpValue)"
+                                            value: \(js(otpValue))
                                         });
                                         window.webkit.messageHandlers.HSInterface.postMessage(JSON.stringify({
                                             requestId: "\(requestId)",
@@ -1123,7 +1147,7 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
                  (async function() {
                                     try {
                                         const checkoutResponse = await window.ClickToPaySession.checkoutWithCard({
-                                            srcDigitalCardId: "\(request.srcDigitalCardId)",
+                                            srcDigitalCardId: \(js(request.srcDigitalCardId)),
                                             rememberMe: \(request.rememberMe ?? false)
                                         });
                                         window.webkit.messageHandlers.HSInterface.postMessage(JSON.stringify({
@@ -1425,7 +1449,10 @@ internal class ClickToPaySessionImpl: NSObject, ClickToPaySession, WKNavigationD
 extension ClickToPaySessionImpl: WKScriptMessageHandler {
     internal func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
 
-        guard message.name == "HSInterface" else {
+        guard message.name == "HSInterface",
+            let source = message.webView, source === webView || source === dctpWebView,
+            let pageURL = URL(string: baseUrl), message.frameInfo.isMainFrame(atOriginOf: pageURL)
+        else {
             return
         }
 

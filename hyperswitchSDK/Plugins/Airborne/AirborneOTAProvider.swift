@@ -34,7 +34,7 @@ internal final class AirborneOTAProvider: NSObject, HyperswitchOTAProviding {
     }
 
     func bundleURL() -> URL? {
-        services.bundleURL() ?? baseBundle.url(forResource: "hyperswitch", withExtension: "bundle")
+        services.bundleURL() ?? baseBundle.url(forResource: "hyperswitch.payments", withExtension: "bundle")
     }
 
     /// A value of this plugin's HyperOTA.plist.
