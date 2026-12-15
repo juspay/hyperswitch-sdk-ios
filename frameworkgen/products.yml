@@ -46,18 +46,18 @@ frameworks:
 
 products:
   Hyperswitch: [Hyperswitch]
-  HyperswitchPaymentMethods: [HyperswitchPaymentMethods]
-  HyperswitchPaymentMethodManagement: [HyperswitchPaymentMethodManagement]
+  # HyperswitchPaymentMethods: [HyperswitchPaymentMethods]
+  # HyperswitchPaymentMethodManagement: [HyperswitchPaymentMethodManagement]
   HyperswitchScanCard: [HyperswitchScanCardPlugin]
   HyperswitchNetcetera3DS: [HyperswitchNetcetera3DSPlugin]
   HyperswitchPayPal: [HyperswitchPayPalPlugin]
   HyperswitchSentry: [HyperswitchSentryPlugin]
   HyperswitchAirborne: [HyperswitchAirbornePlugin]
-  HyperswitchLite: [HyperswitchLite]
-  HyperswitchLiteScanCard: [HyperswitchLiteScanCard]
-  HyperswitchAuthentication: [HyperswitchAuthentication]
-  HyperswitchAuthenticationNetcetera3DS: [HyperswitchAuthenticationNetcetera3DS]
-  HyperswitchAuthenticationTrident3DS: [HyperswitchAuthenticationTrident3DS]
+  # HyperswitchLite: [HyperswitchLite]
+  # HyperswitchLiteScanCard: [HyperswitchLiteScanCard]
+  # HyperswitchAuthentication: [HyperswitchAuthentication]
+  # HyperswitchAuthenticationNetcetera3DS: [HyperswitchAuthenticationNetcetera3DS]
+  # HyperswitchAuthenticationTrident3DS: [HyperswitchAuthenticationTrident3DS]
 
 signature_strip_allowlist: [ThreeDS_SDK, React, ReactNativeDependencies]
 
