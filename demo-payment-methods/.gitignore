@@ -1,0 +1,6 @@
+Config.xcconfig
+*.xcodeproj/
+CardFormDemo/Info.plist
+build/
+DerivedData/
+.DS_Store

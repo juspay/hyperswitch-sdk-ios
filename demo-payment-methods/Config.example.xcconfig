@@ -1,0 +1,4 @@
+// Copy this file to Config.xcconfig and fill in your sandbox values.
+// Never put the secret API key here: it belongs on your server only.
+HYPERSWITCH_PUBLISHABLE_KEY =
+HYPERSWITCH_PROFILE_ID =

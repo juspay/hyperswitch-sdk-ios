@@ -1,0 +1,54 @@
+name: CardFormDemo
+
+options:
+  bundleIdPrefix: io.hyperswitch
+  deploymentTarget:
+    iOS: "15.1"
+
+packages:
+  HyperswitchSDK:
+    url: https://github.com/juspay/hyperswitch-sdk-ios-spm
+    from: 1.0.0
+
+targets:
+  CardFormDemo:
+    type: application
+    platform: iOS
+    sources:
+      - CardFormDemo
+    configFiles:
+      Debug: Config.xcconfig
+      Release: Config.xcconfig
+    dependencies:
+      - package: HyperswitchSDK
+        product: HyperswitchPaymentMethods
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.hyperswitch.cardformdemo
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: CardFormDemo/Info.plist
+      properties:
+        CFBundleDisplayName: Card Form Demo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        # The demo server runs on this Mac over http
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # From Config.xcconfig
+        HyperswitchPublishableKey: $(HYPERSWITCH_PUBLISHABLE_KEY)
+        HyperswitchProfileId: $(HYPERSWITCH_PROFILE_ID)
