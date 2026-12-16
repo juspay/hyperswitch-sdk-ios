@@ -16,31 +16,20 @@ public class PaymentMethodManagementWidget: UIControl {
     private var widgetReactTag: NSNumber?
     private var rootView: UIView?
     private var tokenizeCallback: ((PaymentResult) -> Void)?
-    private var subscribedEventNames: [String]?
-    internal var paymentEventListener: PaymentEventListener?
 
     internal init(
         hyperswitchConfiguration: HyperswitchConfiguration,
         sdkAuthorization: String,
         configuration: PaymentSheet.Configuration? = nil,
-        subscribe: ((PaymentEventSubscriptionBuilder) -> Void)? = nil,
         host: PaymentMethodManagementHost = .shared
     ) {
         self.host = host
-        if let subscribe {
-            let builder = PaymentEventSubscriptionBuilder()
-            subscribe(builder)
-            let built = builder.build()
-            self.paymentEventListener = built.listener
-            self.subscribedEventNames = built.subscription.subscribedEventStrings()
-        }
         super.init(frame: .zero)
 
         let props = PMMProps.make(
             hyperswitchConfiguration: hyperswitchConfiguration,
             sdkAuthorization: sdkAuthorization,
             configuration: configuration,
-            subscribedEvents: subscribedEventNames,
             type: PMMProtocol.widgetType,
             from: "nativeWidget"
         )
@@ -96,15 +85,7 @@ extension PaymentMethodManagementWidget: PaymentMethodManagementEventTarget {
         resolveTokenize(result)
     }
 
-    internal func pmmPaymentEvent(type: String, payload: [String: Any]) {
-        guard let listener = paymentEventListener else { return }
-        let event = PaymentEvent(type: type, payload: payload)
-        if Thread.isMainThread {
-            listener.onPaymentEvent(event)
-        } else {
-            DispatchQueue.main.async { listener.onPaymentEvent(event) }
-        }
-    }
+    internal func pmmPaymentEvent(type: String, payload: [String: Any]) {}
 
     private func resolveTokenize(_ result: PaymentResult) {
         let callback = tokenizeCallback

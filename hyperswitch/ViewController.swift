@@ -69,14 +69,18 @@ class ViewController: UIViewController {
             configuration.netceteraSDKApiKey = netceteraApiKey
         }
 
+        configuration.subscriptionEvents = [.paymentMethodChange, .cardDetailsChange, .formStatusChange]
+
         hyperViewModel.paymentSession?.presentPaymentSheet(
             viewController: self,
             configuration: configuration,
-            subscribe: { builder in
-                builder.on(.cardDetailsChange) { event in
-                    if case .cardInfo(let info) = event.data {
-                        print(info)
-                    }
+            onChange: { event in
+                // One handler for every subscribed event; match its typed payload.
+                switch event.payload {
+                case .cardDetailsChange(let payload): print("card brand:", payload.brand ?? "")
+                case .paymentMethodChange(let payload): print("payment method:", payload.paymentMethod, "saved:", payload.isSavedPaymentMethod)
+                case .formStatusChange(let payload): print("form status:", payload.status)
+                default: print(event.eventName, event.payload)
                 }
             },
             completion: { result in
