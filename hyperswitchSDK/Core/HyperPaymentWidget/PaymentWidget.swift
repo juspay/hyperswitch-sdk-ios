@@ -122,6 +122,7 @@ public class PaymentWidget: UIControl {
         ]
 
         self.initialProperties = ["props": props]
+        LogBuilder.logSdkPresentCalled(componentType: "widgetPaymentSheet")
         self.rootView = reactManager.viewForModule(
             "hyperSwitch",
             initialProperties: initialProperties,
@@ -133,6 +134,7 @@ public class PaymentWidget: UIControl {
             rootView.backgroundColor = .clear
 
             addSubview(rootView)
+            LogBuilder.logSdkPresented(componentType: "widgetPaymentSheet")
 
             rootView.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([

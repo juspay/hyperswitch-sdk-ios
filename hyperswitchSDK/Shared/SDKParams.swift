@@ -51,6 +51,7 @@ package class SDKParams {
             "os_version": osVersion,
             "os_type": "ios",
             "launchTime": Int(Date().timeIntervalSince1970 * 1000),
+            "sessionId": LogBuilder.sessionId,
             "topInset": Float(insets.top),
             "bottomInset": Float(insets.bottom),
             "leftInset": Float(insets.left),

@@ -9,6 +9,9 @@ import Foundation
 
 package class LogBuilder {
 
+    /// The id every log of this run carries, native and JavaScript: made once and reused.
+    package static let sessionId: String = "hyp_" + UUID().uuidString.lowercased()
+
     package init() {}
 
     private var timestamp: String = ""
@@ -20,7 +23,7 @@ package class LogBuilder {
     private var clientCoreVersion: String = ""
     private var value: String = ""
     private var internalMetadata: String = ""
-    private var sessionId: String = ""
+    private var sessionId: String = LogBuilder.sessionId
     private var merchantId: String = ""
     private var paymentId: String = ""
     private var authenticationId: String = ""
@@ -111,6 +114,44 @@ package class LogBuilder {
             payment_method: paymentMethod,
             payment_experience: paymentExperience,
             source: source
+        )
+    }
+
+    // The lifecycle events that happen before the SDK's JavaScript runs.
+
+    private static let initialisedLock = NSLock()
+    private static var initialisedLogged = false
+
+    /// Once per process.
+    package static func logSdkInitialised() {
+        initialisedLock.lock()
+        let alreadyLogged = initialisedLogged
+        initialisedLogged = true
+        initialisedLock.unlock()
+        guard !alreadyLogged else { return }
+        logLifecycle(.sdkInitialised, ["origin": Bundle.main.bundleIdentifier ?? ""])
+    }
+
+    /// The merchant asked for a surface to be shown.
+    package static func logSdkPresentCalled(componentType: String) {
+        logLifecycle(.sdkPresentCalled, ["componentType": componentType])
+    }
+
+    /// The surface's view exists on screen.
+    package static func logSdkPresented(componentType: String) {
+        logLifecycle(.sdkPresented, ["componentType": componentType])
+    }
+
+    private static func logLifecycle(_ eventName: EventName, _ value: [String: String]) {
+        let data = try? JSONSerialization.data(withJSONObject: value)
+        let json = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        LogManager.addLog(
+            LogBuilder()
+                .setLogType("INFO")
+                .setCategory(.USER_EVENT)
+                .setEventName(eventName)
+                .setValue(json)
+                .build()
         )
     }
 }

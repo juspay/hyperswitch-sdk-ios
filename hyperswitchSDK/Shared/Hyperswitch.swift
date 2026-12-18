@@ -18,6 +18,7 @@ public final class Hyperswitch {
             environment: configuration.environment,
             customEndpoints: configuration.customEndpoints
         )
+        LogBuilder.logSdkInitialised()
         // Task {} Superposition
         PaymentsRuntime.entry?.warmUp(configuration: configuration)
     }
