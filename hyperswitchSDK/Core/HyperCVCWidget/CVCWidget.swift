@@ -80,6 +80,7 @@ public class CVCWidget: UIControl {
         ]
 
         self.initialProperties = ["props": props]
+        LogBuilder.logSdkPresentCalled(componentType: "cvcWidget")
         self.rootView = reactManager.viewForModule(
             "hyperSwitch",
             initialProperties: initialProperties,
@@ -91,6 +92,7 @@ public class CVCWidget: UIControl {
             rootView.backgroundColor = .clear
 
             addSubview(rootView)
+            LogBuilder.logSdkPresented(componentType: "cvcWidget")
 
             rootView.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([

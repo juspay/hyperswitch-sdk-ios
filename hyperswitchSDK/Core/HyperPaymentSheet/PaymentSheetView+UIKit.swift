@@ -28,11 +28,14 @@ internal extension PaymentSheet {
         paymentSheetViewController.view = rootView
 
         /// Present the payment sheet view controller modally from the presenting view controller.
-        presentingViewController.present(paymentSheetViewController, animated: false)
+        presentingViewController.present(paymentSheetViewController, animated: false) {
+            LogBuilder.logSdkPresented(componentType: "payment")
+        }
     }
 
     /// Method to present the payment sheet view with the default configuration.
     func present(from presentingViewController: UIViewController, completion: @escaping (PaymentExitPayload) -> Void) {
+        LogBuilder.logSdkPresentCalled(componentType: "payment")
 
         // Present the payment sheet view with the root view obtained from the getRootView() method.
         self.presentWithRootView(from: presentingViewController, rootView: self.getRootView(), completion: completion)
@@ -44,6 +47,7 @@ internal extension PaymentSheet {
         props: [String: Any],
         completion: @escaping (PaymentExitPayload) -> Void
     ) {
+        LogBuilder.logSdkPresentCalled(componentType: "payment")
 
         // Present the payment sheet view with the root view obtained from the getRootViewWithParams() method.
         self.presentWithRootView(from: presentingViewController, rootView: self.getRootViewWithParams(props: props), completion: completion)

@@ -88,4 +88,7 @@ package enum EventName: String, Codable {
     case closeWebViewReturned = "CLOSE_WEBVIEW_RETURNED"
     case checkSessionClosed = "CHECK_SESSION_CLOSED"
     case userContentControllerReturned = "USER_CONTENT_CONTROLLER_RETURNED"
+    case sdkInitialised = "SDK_INITIALISED"
+    case sdkPresentCalled = "SDK_PRESENT_CALLED"
+    case sdkPresented = "SDK_PRESENTED"
 }
